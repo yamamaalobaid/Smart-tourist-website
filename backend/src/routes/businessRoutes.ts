@@ -1,0 +1,14 @@
+import express from 'express';
+import { protect, authorize } from '../middleware/auth';
+import { getOwnBusiness, registerBusiness, updateOwnBusiness, getOwnBookings, updateOwnBooking, verifyOwnBookingPayment, getOwnShoppingRequests, updateOwnShoppingRequest } from '../controllers/businessController';
+const router = express.Router();
+router.use(protect, authorize('business_owner'));
+router.get('/', getOwnBusiness);
+router.post('/', registerBusiness);
+router.patch('/profile', updateOwnBusiness);
+router.get('/bookings', getOwnBookings);
+router.patch('/bookings/:id', updateOwnBooking);
+router.patch('/bookings/:id/verify-payment', verifyOwnBookingPayment);
+router.get('/service-requests', getOwnShoppingRequests);
+router.patch('/service-requests/:id', updateOwnShoppingRequest);
+export default router;

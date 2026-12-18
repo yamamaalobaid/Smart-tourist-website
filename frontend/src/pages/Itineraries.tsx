@@ -337,7 +337,7 @@ export default function Itineraries() {
                     <Copy className="w-5 h-5" />
                   </button>
                   <button
-                    onClick={() => navigate(`/itineraries/${itinerary.id}`)}
+                    onClick={() => navigate(`/itineraries/shared/${itinerary.id}`)}
                     className="flex-1 flex justify-center items-center gap-2 px-4 py-3 bg-white/10 text-white font-bold rounded-xl border border-glassBorder hover:bg-white/20 transition-all"
                   >
                     <Edit3 className="w-4 h-4" />

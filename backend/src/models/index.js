@@ -1,0 +1,42 @@
+"use strict";
+// The app now uses Mongoose for MongoDB data access.
+// All models are in .mongo.ts files. No Sequelize models are used.
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.ReferenceData = exports.ServiceRequest = exports.MedicationSchedule = exports.AnalyticsEvent = exports.Business = exports.ItineraryItem = exports.ItineraryDay = exports.Itinerary = exports.Notification = exports.Message = exports.Chat = exports.PlaceImage = exports.Booking = exports.Favorite = exports.Review = exports.Place = exports.User = void 0;
+const User_mongo_1 = __importDefault(require("./User.mongo"));
+exports.User = User_mongo_1.default;
+const Place_mongo_1 = __importDefault(require("./Place.mongo"));
+exports.Place = Place_mongo_1.default;
+const Review_mongo_1 = __importDefault(require("./Review.mongo"));
+exports.Review = Review_mongo_1.default;
+const Favorite_mongo_1 = __importDefault(require("./Favorite.mongo"));
+exports.Favorite = Favorite_mongo_1.default;
+const Booking_mongo_1 = __importDefault(require("./Booking.mongo"));
+exports.Booking = Booking_mongo_1.default;
+const PlaceImage_mongo_1 = __importDefault(require("./PlaceImage.mongo"));
+exports.PlaceImage = PlaceImage_mongo_1.default;
+const Chat_mongo_1 = __importDefault(require("./Chat.mongo"));
+exports.Chat = Chat_mongo_1.default;
+const Message_mongo_1 = __importDefault(require("./Message.mongo"));
+exports.Message = Message_mongo_1.default;
+const Notification_mongo_1 = __importDefault(require("./Notification.mongo"));
+exports.Notification = Notification_mongo_1.default;
+const Itinerary_mongo_1 = __importDefault(require("./Itinerary.mongo"));
+exports.Itinerary = Itinerary_mongo_1.default;
+const ItineraryDay_mongo_1 = __importDefault(require("./ItineraryDay.mongo"));
+exports.ItineraryDay = ItineraryDay_mongo_1.default;
+const ItineraryItem_mongo_1 = __importDefault(require("./ItineraryItem.mongo"));
+exports.ItineraryItem = ItineraryItem_mongo_1.default;
+const Business_mongo_1 = __importDefault(require("./Business.mongo"));
+exports.Business = Business_mongo_1.default;
+const AnalyticsEvent_mongo_1 = __importDefault(require("./AnalyticsEvent.mongo"));
+exports.AnalyticsEvent = AnalyticsEvent_mongo_1.default;
+const MedicationSchedule_mongo_1 = __importDefault(require("./MedicationSchedule.mongo"));
+exports.MedicationSchedule = MedicationSchedule_mongo_1.default;
+const ServiceRequest_mongo_1 = __importDefault(require("./ServiceRequest.mongo"));
+exports.ServiceRequest = ServiceRequest_mongo_1.default;
+const ReferenceData_mongo_1 = __importDefault(require("./ReferenceData.mongo"));
+exports.ReferenceData = ReferenceData_mongo_1.default;

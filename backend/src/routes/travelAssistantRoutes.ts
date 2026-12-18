@@ -13,9 +13,16 @@ import {
   getRequiredVaccinations,
   requestLuggageDelivery,
   trackLuggage,
+  getLuggageRequests,
+  getUserServiceRequests,
+  cancelServiceRequest,
   getAnalyticsReport,
   getPersonalRecommendations,
   getTimeMirror,
+  searchHotels,
+  convertCurrency,
+  generateItinerary,
+  evaluateItinerary,
 } from '../controllers/travelAssistantController';
 
 const router = express.Router();
@@ -31,9 +38,17 @@ router.post('/health/medications', protect, addMedicationSchedule);
 router.get('/health/medications', protect, getMedicationSchedules);
 router.get('/health/vaccines', getRequiredVaccinations);
 router.post('/luggage/request', protect, requestLuggageDelivery);
+router.get('/luggage', protect, getLuggageRequests);
 router.get('/luggage/:id/track', protect, trackLuggage);
+router.get('/requests', protect, getUserServiceRequests);
+router.patch('/requests/:id/cancel', protect, cancelServiceRequest);
 router.get('/analytics/report', protect, getAnalyticsReport);
 router.get('/analytics/recommendations', protect, getPersonalRecommendations);
 router.get('/time-mirror/:placeId', getTimeMirror);
+router.get('/hotels', searchHotels);
+router.get('/currency/convert', convertCurrency);
+router.post('/currency/convert', convertCurrency);
+router.post('/itinerary/generate', protect, generateItinerary);
+router.post('/itinerary/evaluate', protect, evaluateItinerary);
 
 export default router;

@@ -9,9 +9,9 @@ export interface IUser extends Document {
   phone?: string;
   language?: string;
   avatarUrl?: string;
-  role?: string;
+  role?: 'user' | 'admin' | 'business_owner';
   isVerified: boolean;
-  verificationToken?: string;
+  isActive: boolean;
   resetPasswordToken?: string;
   resetPasswordExpire?: Date;
   lastLogin?: Date;
@@ -27,10 +27,10 @@ const UserSchema = new Schema<IUser>({
   lastName: String,
   phone: { type: String, unique: true, sparse: true },
   language: { type: String, default: 'ar' },
-  role: { type: String, enum: ['user', 'admin'], default: 'user' },
+  role: { type: String, enum: ['user', 'admin', 'business_owner'], default: 'user' },
   avatarUrl: String,
-  isVerified: { type: Boolean, default: false },
-  verificationToken: String,
+  isVerified: { type: Boolean, default: true },
+  isActive: { type: Boolean, default: true },
   resetPasswordToken: String,
   resetPasswordExpire: Date,
   lastLogin: Date,

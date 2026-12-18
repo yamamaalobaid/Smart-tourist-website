@@ -1,62 +1,110 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ShoppingBag, Search, PlaneTakeoff, Info, Store, Tag, CheckCircle2, ShoppingCart, ArrowRight } from 'lucide-react';
+import { ShoppingBag, Search, PlaneTakeoff, Info, Store, Tag, CheckCircle2, ShoppingCart } from 'lucide-react';
 import { travelAssistantService, ShoppingItem } from '../services/travelAssistant';
 import Navbar from './Navbar';
+import { useAuthStore } from '../store/authStore';
+import { useNavigate } from 'react-router-dom';
+import { placeService, Place } from '../services/places';
 
 export default function Shopping() {
+  const navigate = useNavigate();
+  const { user } = useAuthStore();
   const [items, setItems] = useState<ShoppingItem[]>([]);
+  const [shops, setShops] = useState<Place[]>([]);
+  const [selectedShop, setSelectedShop] = useState<Place | null>(null);
+  const [catalogItems, setCatalogItems] = useState<ShoppingItem[]>([]);
+  const [selectedItem, setSelectedItem] = useState<ShoppingItem | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(false);
-  const [showOrderForm, setShowOrderForm] = useState(false);
+  const [message, setMessage] = useState('');
+  const [failedImages, setFailedImages] = useState<Set<string | number>>(new Set());
   const [orderData, setOrderData] = useState({
     products: [] as string[],
     pickupAirport: 'مطار دمشق الدولي',
     hotel: '',
+    providerId: '',
+    shopName: '',
+    finish: '',
+    size: '',
+    engraving: '',
   });
 
   useEffect(() => {
-    loadShoppingItems();
+    placeService.getPlaces({ category: 'shop', limit: 50 })
+      .then((data) => {
+        const providers = data.filter((shop) => shop.isProviderBusiness);
+        setShops(providers);
+        const catalog = providers.flatMap((shop) => {
+          const products = Array.isArray(shop.serviceDetails?.catalog) ? shop.serviceDetails.catalog : [];
+          return products.map((product: any) => ({
+            id: product.id,
+            name: product.nameAr || product.nameEn || 'منتج',
+            type: shop.category === 'shop' ? 'هدية وحرف' : shop.category,
+            available: product.available !== false,
+            shop: shop.nameAr,
+            providerId: shop._id,
+            description: product.descriptionAr || product.descriptionEn || '',
+            price: Number(product.price) || undefined,
+            imageUrl: product.imageIsActual === true ? product.imageUrl : undefined,
+            options: product.options || {},
+          })) as ShoppingItem[];
+        });
+        setCatalogItems(catalog);
+        setItems(catalog);
+        if (providers.length) {
+          const first = providers[0];
+          setSelectedShop(first);
+          setOrderData((current) => ({
+            ...current,
+            providerId: first._id,
+            shopName: first.nameAr,
+          }));
+        }
+      })
+      .catch((error: unknown) => {
+        setShops([]);
+        setMessage(error instanceof Error ? error.message : 'تعذر تحميل المتاجر');
+      });
   }, []);
-
-  const loadShoppingItems = async () => {
-    setLoading(true);
-    try {
-      const data = await travelAssistantService.searchShopping();
-      setItems(data);
-    } catch (error) {
-      console.error('Failed to load shopping items:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleSearch = async () => {
     setLoading(true);
-    try {
-      const data = await travelAssistantService.searchShopping(searchTerm);
-      setItems(data);
-    } catch (error) {
-      console.error('Failed to search shopping items:', error);
-    } finally {
-      setLoading(false);
-    }
+    setMessage('');
+    const query = searchTerm.trim().toLowerCase();
+    setItems(query
+      ? catalogItems.filter((item) => `${item.name} ${item.description || ''} ${item.type} ${item.shop}`.toLowerCase().includes(query))
+      : catalogItems,
+    );
+    setLoading(false);
   };
 
   const handleOrder = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!user) {
+      navigate('/login');
+      return;
+    }
     try {
       await travelAssistantService.airportPickupOrder({
-        userId: 1, 
         products: orderData.products,
         pickupAirport: orderData.pickupAirport,
         hotel: orderData.hotel,
+        providerId: orderData.providerId,
+        shopName: orderData.shopName,
+        customizations: selectedItem ? {
+          productId: selectedItem.id,
+          productName: selectedItem.name,
+          finish: orderData.finish,
+          size: orderData.size,
+          engraving: orderData.engraving,
+        } : undefined,
       });
-      setShowOrderForm(false);
-      setOrderData({ products: [], pickupAirport: 'مطار دمشق الدولي', hotel: '' });
-      alert('تم استلام طلبك! سنقوم بتجهيز الهدايا لتكون جاهزة عند وصولك للمطار.');
-    } catch (error) {
-      console.error('Failed to place order:', error);
+      setOrderData({ products: [], pickupAirport: 'مطار دمشق الدولي', hotel: '', providerId: '', shopName: '', finish: '', size: '', engraving: '' });
+      setSelectedItem(null);
+      setMessage('تم تسجيل طلب الاهتمام. لا يعتبر الطلب شراءً أو تأكيداً للتوصيل؛ يحتاج إلى قبول متجر مشارك.');
+    } catch (error: any) {
+      setMessage(error.response?.data?.message || 'تعذر تسجيل طلب التسوق');
     }
   };
 
@@ -74,9 +122,69 @@ export default function Shopping() {
             <ShoppingBag size={18} />
             <span className="text-sm font-bold uppercase tracking-wider">دليل التسوق والمقتنيات المحلية</span>
           </div>
-          <h1 className="text-4xl md:text-5xl font-bold mb-4 font-cairo">اقتنِ قطعة من دمشق</h1>
-          <p className="text-gray-400 max-w-xl mx-auto">اكتشف أفضل المنتجات المحلية والتحف الشرقية، واطلب ما تريد لاستلامه لاحقاً من المطار بكل راحة.</p>
+          <h1 className="text-4xl md:text-5xl font-bold mb-4 font-cairo">متاجر ومنتجات دمشق</h1>
+          <p className="text-gray-400 max-w-xl mx-auto">اختر متجرًا تجريبيًا، تصفح كتالوجه، ثم أرسل طلب اهتمام للمراجعة. الأسعار والتوفر يثبتهما المتجر قبل أي شراء.</p>
         </motion.div>
+
+        {message && <div role="status" className="mb-8 rounded-xl border border-accent/30 bg-accent/10 p-4 text-accent">{message}</div>}
+
+        <div className="mb-10">
+          <div className="mb-5 flex items-end justify-between gap-4">
+            <div>
+              <p className="text-sm text-accent">حسابات عرض تجريبية</p>
+              <h2 className="mt-1 text-2xl font-black">اختر متجرًا لعرض منتجاته</h2>
+            </div>
+            {selectedShop && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedShop(null);
+                  setSelectedItem(null);
+                  setOrderData((current) => ({ ...current, products: [], providerId: '', shopName: '', finish: '', size: '', engraving: '' }));
+                }}
+                className="rounded-xl border border-white/10 px-4 py-2 text-sm text-gray-300 hover:border-accent/40"
+              >
+                عرض كل المتاجر
+              </button>
+            )}
+          </div>
+          {shops.length ? (
+            <div className="grid gap-4 md:grid-cols-3">
+              {shops.map((shop) => (
+                <button
+                  type="button"
+                  key={shop._id}
+                  onClick={() => {
+                    setSelectedShop(shop);
+                    setOrderData((current) => ({
+                      ...current,
+                      providerId: shop._id,
+                      shopName: shop.nameAr,
+                      products: [],
+                      finish: '',
+                      size: '',
+                      engraving: '',
+                    }));
+                    setSelectedItem(null);
+                  }}
+                  className={`rounded-2xl border p-5 text-right transition ${selectedShop?._id === shop._id ? 'border-accent bg-accent/10' : 'border-white/10 bg-white/[0.035] hover:border-accent/40'}`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-lg font-bold">{shop.nameAr}</p>
+                      <p className="mt-2 text-xs text-gray-500">{shop.addressAr}</p>
+                    </div>
+                    <span className="rounded-full border border-amber-400/20 bg-amber-500/10 px-3 py-1 text-[10px] font-bold text-amber-200">حساب تجريبي</span>
+                  </div>
+                  {shop.serviceDetails?.primary && <p className="mt-4 text-sm text-gray-400">{shop.serviceDetails.primary}</p>}
+                  {shop.contactPhone && <p className="mt-3 text-xs text-accent">{shop.contactPhone}</p>}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="rounded-2xl border border-dashed border-white/15 p-8 text-center text-gray-500">لا يوجد مزودو متاجر معتمدون حاليًا.</p>
+          )}
+        </div>
 
         <div className="grid lg:grid-cols-3 gap-8">
           
@@ -108,10 +216,16 @@ export default function Shopping() {
                 <div className="animate-spin w-10 h-10 border-4 border-accent border-t-transparent rounded-full mb-4"></div>
                 <p className="text-gray-500">جاري تصفح المتاجر...</p>
               </div>
+            ) : !selectedShop ? (
+              <p className="rounded-2xl border border-dashed border-white/15 p-10 text-center text-gray-500">
+                اختر متجرًا من الأعلى لعرض منتجاته.
+              </p>
             ) : (
               <div className="grid md:grid-cols-2 gap-6">
                 <AnimatePresence>
-                  {items.map((item, index) => (
+                  {items
+                    .filter((item) => !selectedShop || item.shop === selectedShop.nameAr)
+                    .map((item, index) => (
                     <motion.div 
                       key={item.id}
                       initial={{ opacity: 0, scale: 0.9 }}
@@ -119,7 +233,19 @@ export default function Shopping() {
                       transition={{ delay: index * 0.1 }}
                       className="glass-panel p-6 group hover:border-accent/40 transition-all"
                     >
-                      <div className="flex justify-between items-start mb-6">
+                      {item.imageUrl && !failedImages.has(item.id) ? (
+                        <img
+                          src={item.imageUrl}
+                          alt={item.name}
+                          onError={() => setFailedImages((current) => new Set(current).add(item.id))}
+                          className="mb-5 h-44 w-full rounded-2xl object-cover"
+                        />
+                      ) : (
+                        <div className="mb-5 flex h-44 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.03] text-center text-sm text-gray-500">
+                          صورة المنتج الفعلية غير مضافة من المتجر
+                        </div>
+                      )}
+                      <div className="flex justify-between items-start mb-4">
                         <div className="p-3 bg-white/5 rounded-xl border border-glassBorder group-hover:bg-accent/10 group-hover:border-accent/20 transition-all">
                           <Tag size={24} className="text-accent" />
                         </div>
@@ -130,6 +256,7 @@ export default function Shopping() {
                         </span>
                       </div>
                       <h3 className="text-xl font-bold mb-2">{item.name}</h3>
+                      {item.description && <p className="mb-4 min-h-12 text-sm leading-6 text-gray-400">{item.description}</p>}
                       <div className="flex flex-col gap-2 mb-6">
                         <div className="flex items-center gap-2 text-gray-500 text-sm">
                           <Store size={14} />
@@ -138,12 +265,21 @@ export default function Shopping() {
                         <div className="flex items-center gap-2 text-gray-600 text-xs translate-y-2">
                            <span className="px-2 py-0.5 bg-white/5 rounded italic">{item.type}</span>
                         </div>
+                        {item.price && <p className="pt-3 text-sm font-bold text-accent">{item.price.toLocaleString('ar-SY')} ل.س</p>}
                       </div>
                       <button 
                         onClick={() => {
                           if (item.available) {
-                             setOrderData(prev => ({...prev, products: [...prev.products, item.name]}));
-                             setShowOrderForm(true);
+                             setSelectedItem(item);
+                             setOrderData((previous) => ({
+                               ...previous,
+                               products: [item.name],
+                               providerId: item.providerId || '',
+                               shopName: item.shop,
+                               finish: '',
+                               size: '',
+                               engraving: '',
+                             }));
                           }
                         }}
                         disabled={!item.available}
@@ -159,6 +295,7 @@ export default function Shopping() {
                     </motion.div>
                   ))}
                 </AnimatePresence>
+                {items.length === 0 && <p className="col-span-full rounded-xl border border-glassBorder p-8 text-center text-gray-400">لا توجد منتجات مطابقة في هذا المتجر.</p>}
               </div>
             )}
           </div>
@@ -174,16 +311,45 @@ export default function Shopping() {
                 <div className="p-3 bg-accent text-secondary rounded-xl">
                   <PlaneTakeoff size={24} />
                 </div>
-                <h2 className="text-2xl font-bold font-cairo">استلم من المطار</h2>
+                <h2 className="text-2xl font-bold font-cairo">طلب اهتمام من متجر</h2>
               </div>
               
               <p className="text-sm text-gray-400 mb-8 italic leading-relaxed">
-                "وفر على نفسك عناء حمل الهدايا طوال الرحلة، اطلبها الآن وسنقوم بتوصيلها لك مباشرة عند بوابة الوصول أو المغادرة في المطار."
+                "يمكنك تسجيل طلب اهتمام بمنتجات متجر مشارك. لا يتم الشراء أو ترتيب التوصيل إلا بعد قبول المتجر وتأكيد التفاصيل."
               </p>
 
               <form onSubmit={handleOrder} className="space-y-6">
+                {selectedItem?.options && (
+                  <div className="space-y-4 rounded-xl border border-accent/20 bg-accent/5 p-4">
+                    <p className="text-sm font-bold text-accent">تخصيصات المنتج: {selectedItem.name}</p>
+                    {selectedItem.options.colors?.length ? (
+                      <label className="block text-xs text-gray-400">
+                        اللون / التشطيب
+                        <select value={orderData.finish} onChange={(e) => setOrderData({ ...orderData, finish: e.target.value })} className="mt-2 w-full rounded-xl border border-white/10 bg-[#111c25] p-3 text-white">
+                          <option value="">اختر اللون أو التشطيب</option>
+                          {selectedItem.options.colors.map((color) => <option key={color} value={color}>{color}</option>)}
+                        </select>
+                      </label>
+                    ) : null}
+                    {selectedItem.options.sizes?.length ? (
+                      <label className="block text-xs text-gray-400">
+                        المقاس
+                        <select value={orderData.size} onChange={(e) => setOrderData({ ...orderData, size: e.target.value })} className="mt-2 w-full rounded-xl border border-white/10 bg-[#111c25] p-3 text-white">
+                          <option value="">اختر المقاس</option>
+                          {selectedItem.options.sizes.map((size) => <option key={size} value={size}>{size}</option>)}
+                        </select>
+                      </label>
+                    ) : null}
+                    {selectedItem.options.customization && (
+                      <label className="block text-xs text-gray-400">
+                        {selectedItem.options.engravingLabel || 'الاسم أو العبارة المطلوب إضافتها'}
+                        <input value={orderData.engraving} onChange={(e) => setOrderData({ ...orderData, engraving: e.target.value })} placeholder="اكتب التفاصيل..." className="mt-2 w-full rounded-xl border border-white/10 bg-white/5 p-3 text-white" />
+                      </label>
+                    )}
+                  </div>
+                )}
                 <div className="space-y-2">
-                  <label className="text-xs uppercase tracking-widest text-gray-500 font-bold">المنتجات المختارة</label>
+                  <label className="text-xs uppercase tracking-widest text-gray-500 font-bold">المنتج المختار</label>
                   <div className="min-h-[100px] p-4 bg-white/5 border border-glassBorder rounded-xl text-sm font-bold flex flex-wrap gap-2">
                     {orderData.products.length === 0 ? (
                       <span className="text-gray-600 italic font-normal">اختر منتجات من القائمة...</span>
@@ -203,7 +369,7 @@ export default function Shopping() {
                 </div>
 
                 <div className="space-y-2">
-                  <label className="text-xs uppercase tracking-widest text-gray-500 font-bold px-1">مطار الاستلام</label>
+                  <label className="text-xs uppercase tracking-widest text-gray-500 font-bold px-1">موقع الاستلام المقترح</label>
                   <input 
                     type="text" 
                     value={orderData.pickupAirport}
@@ -213,7 +379,7 @@ export default function Shopping() {
                 </div>
 
                 <div className="space-y-2">
-                  <label className="text-xs uppercase tracking-widest text-gray-500 font-bold px-1">الفندق الحالي</label>
+                  <label className="text-xs uppercase tracking-widest text-gray-500 font-bold px-1">مكان الإقامة للتواصل</label>
                   <input 
                     type="text" 
                     placeholder="اسم الفندق لتأكيد الهوية"
@@ -230,7 +396,7 @@ export default function Shopping() {
                   className="w-full py-4 bg-gradient-gold text-secondary font-bold rounded-2xl hover:shadow-[0_0_20px_rgba(212,175,55,0.4)] transition-all flex items-center justify-center gap-2 disabled:opacity-50"
                 >
                   <CheckCircle2 size={20} />
-                  تأكيد طلب التوصيل للمطار
+                  إرسال طلب الاهتمام
                 </button>
               </form>
             </motion.div>
@@ -238,7 +404,7 @@ export default function Shopping() {
             <div className="p-6 bg-white/5 border border-glassBorder rounded-2xl flex gap-4">
               <Info size={24} className="text-accent shrink-0" />
               <p className="text-[10px] text-gray-500 leading-relaxed font-bold">
-                تنبيه: خاصية "تسوق واستلم من المطار" تتوفر حالياً في مطار دمشق الدولي فقط، ويفضل الطلب قبل موعد الرحلة بـ 24 ساعة على الأقل.
+                الطلبات تمر عبر المتجر المختار المعتمد تجريبيًا. لا يعد الطلب شراءً نهائيًا حتى يوافق المزود ويؤكد التوفر والسعر.
               </p>
             </div>
           </div>

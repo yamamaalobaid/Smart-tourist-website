@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import { useAuthStore } from '../store/authStore';
 import bookingService, { BookingRecord } from '../services/bookings';
+import { travelAssistantService, ServiceRequest } from '../services/travelAssistant';
 import { motion } from 'framer-motion';
 import { Calendar, AlertCircle, CalendarClock, Users, Trash2 } from 'lucide-react';
 
@@ -11,9 +12,20 @@ export default function Bookings() {
   const [searchParams] = useSearchParams();
   const { user } = useAuthStore();
   const [bookings, setBookings] = useState<BookingRecord[]>([]);
+  const [serviceRequests, setServiceRequests] = useState<ServiceRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [info, setInfo] = useState('');
+  const [transferCodes, setTransferCodes] = useState<Record<string, string>>({});
+  const [paymentSubmitting, setPaymentSubmitting] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | 'pending' | 'confirmed' | 'completed'>('all');
+  const detailLabel: Record<string, string> = {
+    vehicleType: 'نوع المركبة', pickupLocation: 'نقطة الانطلاق', dropoffLocation: 'الوجهة',
+    route: 'مسار الرحلة', rentalDays: 'مدة الإيجار', deliveryLocation: 'مكان التسليم',
+    pickupAddress: 'مكان الاستلام', deliveryAddress: 'مكان التسليم', luggageCount: 'عدد الحقائب',
+    language: 'اللغة', hours: 'عدد الساعات', guests: 'عدد الأشخاص',
+  };
+  const serviceStatusLabel: Record<string, string> = { requested: 'طلب جديد', accepted: 'تم القبول', driver_assigned: 'تم تعيين السائق', picked_up: 'تم الاستلام', in_transit: 'قيد التوصيل', delivered: 'تم التسليم', approved: 'تمت الموافقة', active: 'قيد الاستخدام', returned: 'تمت الإعادة', completed: 'مكتمل', cancelled: 'ملغى' };
 
   useEffect(() => {
     if (!user) {
@@ -27,16 +39,14 @@ export default function Bookings() {
   const fetchBookings = async () => {
     try {
       setLoading(true);
-      const data = await bookingService.list();
-      const paymentStatus = searchParams.get('payment');
+      const [data, requests] = await Promise.all([
+        bookingService.list(),
+        travelAssistantService.getServiceRequests(),
+      ]);
       setBookings(data);
-      if (paymentStatus === 'success') {
-        setError('');
-      } else if (paymentStatus === 'cancelled') {
-        setError('تم إلغاء عملية الدفع قبل اكتمالها');
-      } else {
-        setError('');
-      }
+      setServiceRequests(requests);
+      setInfo(searchParams.get('booking_request') === 'sent' ? 'تم إرسال طلب الحجز؛ انتظر مراجعة مقدم الخدمة والسعر النهائي.' : '');
+      setError('');
     } catch (err: any) {
       setError(err.response?.data?.message || 'فشل في جلب الحجوزات');
     } finally {
@@ -55,9 +65,69 @@ export default function Bookings() {
     }
   };
 
+  const handleTransferSubmit = async (bookingId: string) => {
+    setError('');
+    setPaymentSubmitting(bookingId);
+    try {
+      const updated = await bookingService.submitShamCashTransfer(bookingId, transferCodes[bookingId] || '');
+      setBookings((current) => current.map((booking) => booking.id === bookingId ? updated : booking));
+      setTransferCodes((current) => ({ ...current, [bookingId]: '' }));
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'تعذر إرسال رمز الحوالة');
+    } finally {
+      setPaymentSubmitting(null);
+    }
+  };
+
+  const handleStripePayment = async (bookingId: string) => {
+    setError('');
+    setPaymentSubmitting(bookingId);
+    try {
+      const session = await bookingService.createStripeSession(bookingId);
+      if (session.url) {
+        window.location.assign(session.url);
+        return;
+      }
+      setError('تعذر فتح صفحة الدفع الآمن');
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'تعذر إنشاء جلسة الدفع الآمن');
+    } finally {
+      setPaymentSubmitting(null);
+    }
+  };
+
+  const handleCancelServiceRequest = async (requestId: string) => {
+    if (!window.confirm('هل أنت متأكد من إلغاء هذا الطلب؟')) return;
+    try {
+      const cancelled = await travelAssistantService.cancelServiceRequest(requestId);
+      setServiceRequests(serviceRequests.map((request) => request.id === requestId ? cancelled : request));
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'فشل إلغاء الطلب');
+    }
+  };
+
   const filteredBookings = filter === 'all' 
     ? bookings 
     : bookings.filter(b => b.status === filter);
+
+  const serviceTypeLabel: Record<string, string> = {
+    shopping: 'طلب تسوق',
+    transport: 'طلب نقل',
+    luggage: 'طلب أمتعة',
+  };
+  const requestStatusLabel: Record<string, string> = {
+    pending: 'قيد الانتظار',
+    confirmed: 'مؤكد',
+    completed: 'مكتمل',
+    cancelled: 'ملغى',
+  };
+  const requestMatchesFilter = (request: ServiceRequest) => {
+    if (filter === 'all') return true;
+    if (filter === 'pending') return request.status === 'pending';
+    if (filter === 'confirmed') return request.status === 'confirmed';
+    return request.status === 'completed';
+  };
+  const filteredServiceRequests = serviceRequests.filter(requestMatchesFilter);
 
   const getStatusBadge = (status: string) => {
     const statusMap: Record<string, { bg: string; text: string; label: string }> = {
@@ -93,6 +163,7 @@ export default function Bookings() {
             <p className="text-red-400 font-medium">{error}</p>
           </motion.div>
         )}
+        {info && <p role="status" className="mb-8 rounded-xl border border-accent/30 bg-accent/10 p-4 text-accent">{info}</p>}
 
         {/* Filter Buttons */}
         <motion.div 
@@ -120,7 +191,7 @@ export default function Bookings() {
             <div className="animate-spin w-10 h-10 border-4 border-accent border-t-transparent rounded-full mx-auto mb-4"></div>
             <p className="text-gray-400 font-light tracking-widest">جاري تحميل الحجوزات...</p>
           </div>
-        ) : filteredBookings.length === 0 ? (
+        ) : filteredBookings.length === 0 && filteredServiceRequests.length === 0 ? (
           <motion.div 
              initial={{ opacity: 0, scale: 0.95 }}
              animate={{ opacity: 1, scale: 1 }}
@@ -138,6 +209,49 @@ export default function Bookings() {
           </motion.div>
         ) : (
           <div className="grid gap-6">
+            {filteredServiceRequests.map((request) => (
+              <motion.div
+                key={`service-${request.id}`}
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="glass-panel rounded-2xl border border-accent/20 p-8"
+              >
+                <div className="flex flex-col justify-between gap-4 border-b border-glassBorder pb-6 md:flex-row md:items-center">
+                  <div>
+                    <h3 className="text-2xl font-bold text-white">{serviceTypeLabel[request.requestType]}</h3>
+                    <p className="mt-2 text-sm text-gray-400">طلب محفوظ ضمن رحلتك</p>
+                  </div>
+                  <span className="rounded-full bg-accent/10 px-4 py-1.5 text-sm font-bold text-accent">
+                    {requestStatusLabel[request.status] || request.status}
+                  </span>
+                </div>
+                <div className="mt-5 flex flex-wrap gap-2">
+                  {Object.entries(request.details).map(([key, value]) => (
+                    key === 'customizations' && typeof value === 'object' && value
+                      ? Object.entries(value as Record<string, unknown>).map(([customKey, customValue]) => (
+                          <span key={`${key}-${customKey}`} className="rounded-lg border border-accent/20 bg-accent/5 px-3 py-2 text-sm text-accent">
+                            {customKey === 'finish' ? 'التشطيب' : customKey === 'size' ? 'المقاس' : customKey === 'engraving' ? 'النقش' : customKey === 'productName' ? 'المنتج' : customKey}: {String(customValue)}
+                          </span>
+                        ))
+                      : <span key={key} className="rounded-lg border border-glassBorder bg-white/5 px-3 py-2 text-sm text-gray-300">
+                          {key}: {String(value)}
+                        </span>
+                  ))}
+                </div>
+                <p className="mt-5 text-sm text-gray-500">
+                  تاريخ الطلب: {new Date(request.createdAt).toLocaleDateString('ar-SA')}
+                </p>
+                {request.status === 'pending' && (
+                  <button
+                    onClick={() => handleCancelServiceRequest(request.id)}
+                    className="mt-5 flex items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-5 py-2.5 font-bold text-red-400 transition-all hover:bg-red-500 hover:text-white"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    إلغاء الطلب
+                  </button>
+                )}
+              </motion.div>
+            ))}
             {filteredBookings.map((booking, i) => (
               <motion.div 
                  key={booking.id} 
@@ -152,10 +266,11 @@ export default function Bookings() {
                   <div>
                     <h3 className="text-3xl font-bold text-white mb-3">{booking.placeName}</h3>
                     {getStatusBadge(booking.status)}
+                    {booking.serviceStatus && <p className="mt-3 text-sm text-accent">حالة الخدمة: {serviceStatusLabel[booking.serviceStatus] || booking.serviceStatus}</p>}
                   </div>
                   <div className="md:text-right bg-white/5 p-4 rounded-xl border border-glassBorder">
-                    <p className="text-sm text-gray-400 font-light mb-1">السعر الإجمالي</p>
-                    <p className="text-2xl font-bold text-accent font-outfit">{booking.totalPrice.toLocaleString('ar-SA')} <span className="text-base text-gray-400 font-cairo">ل.س</span></p>
+                    <p className="text-sm text-gray-400 font-light mb-1">السعر النهائي</p>
+                    <p className="text-2xl font-bold text-accent font-outfit">{booking.totalPrice > 0 ? `${booking.totalPrice.toLocaleString('ar-SA')} ${booking.currency}` : 'بانتظار عرض السعر'}</p>
                   </div>
                 </div>
 
@@ -186,6 +301,84 @@ export default function Bookings() {
                     </div>
                   </div>
                 </div>
+
+                {booking.serviceDetails && Object.keys(booking.serviceDetails).length > 0 && (
+                  <div className="mb-8 rounded-xl border border-accent/20 bg-accent/5 p-5">
+                    <p className="mb-3 text-sm font-bold text-accent">تفاصيل الخدمة</p>
+                    <div className="flex flex-wrap gap-2">
+                      {Object.entries(booking.serviceDetails).map(([key, value]) => (
+                        <span key={key} className="rounded-lg border border-accent/20 bg-black/10 px-3 py-2 text-sm text-gray-200">
+                          {detailLabel[key] || key}: {String(value)}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {booking.status === 'pending' && (
+                  <p className="mb-6 rounded-xl border border-yellow-500/20 bg-yellow-500/5 p-4 text-sm text-yellow-200">
+                    طلبك بانتظار مراجعة مقدم الخدمة وتأكيد التوفر والسعر النهائي. لم يتم تحصيل أي مبلغ.
+                  </p>
+                )}
+                {(booking.providerMessage || booking.cancellationReason) && (
+                  <div className={`mb-6 rounded-xl border p-4 text-sm leading-7 ${booking.status === 'cancelled' ? 'border-red-500/20 bg-red-500/5 text-red-200' : 'border-accent/20 bg-accent/5 text-gray-200'}`}>
+                    <p className="mb-1 font-bold">{booking.status === 'cancelled' ? 'رسالة إلغاء المزود' : 'رسالة مقدم الخدمة'}</p>
+                    <p>{booking.cancellationReason || booking.providerMessage}</p>
+                  </div>
+                )}
+                {booking.status === 'confirmed' && booking.paymentStatus === 'pending' && (
+                  <div className="mb-6 rounded-xl border border-accent/20 bg-accent/5 p-5">
+                    <button
+                      type="button"
+                      onClick={() => handleStripePayment(booking.id)}
+                      disabled={paymentSubmitting === booking.id}
+                      className="mb-4 w-full rounded-xl bg-gradient-gold px-5 py-3 font-bold text-secondary disabled:opacity-50"
+                    >
+                      {paymentSubmitting === booking.id ? 'جارٍ إنشاء جلسة الدفع...' : 'الدفع الآمن عبر البطاقة'}
+                    </button>
+                    <h4 className="mb-3 font-bold text-accent">الدفع اليدوي عبر المحافظ المحلية</h4>
+                    {(booking.paymentApp || booking.paymentAccount) && (
+                      <div className="mb-4 rounded-xl border border-white/10 bg-black/20 p-4 text-sm">
+                        {booking.paymentApp && <p className="font-bold text-white">تطبيق الدفع التجريبي: {booking.paymentApp}</p>}
+                        {booking.paymentAccount && <p className="mt-2 text-accent">الحساب التجريبي: {booking.paymentAccount}</p>}
+                        {booking.paymentNote && <p className="mt-2 text-xs text-gray-400">{booking.paymentNote}</p>}
+                      </div>
+                    )}
+                    {booking.paymentQrImage ? (
+                      <>
+                        <img src={booking.paymentQrImage} alt="رمز الدفع الخاص بمقدم الخدمة" className="mb-4 h-40 w-40 rounded-lg bg-white object-contain p-2" />
+                        <p className="mb-4 text-sm text-gray-300">حوّل المبلغ الظاهر إلى مقدم الخدمة، ثم أدخل رمز الحوالة. لن يُعتبر الدفع مؤكداً حتى يتحقق منه مقدم الخدمة.</p>
+                        <div className="flex flex-col gap-3 sm:flex-row">
+                          <input
+                            value={transferCodes[booking.id] || ''}
+                            onChange={(e) => setTransferCodes((current) => ({ ...current, [booking.id]: e.target.value }))}
+                            placeholder="رمز الحوالة"
+                            aria-label="رمز الحوالة"
+                            className="min-w-0 flex-1 rounded-xl border border-glassBorder bg-black/20 px-4 py-3"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleTransferSubmit(booking.id)}
+                            disabled={paymentSubmitting === booking.id}
+                            className="rounded-xl bg-accent px-5 py-3 font-bold text-secondary disabled:opacity-50"
+                          >
+                            {paymentSubmitting === booking.id ? 'جارٍ الإرسال...' : 'إرسال للتحقق'}
+                          </button>
+                        </div>
+                      </>
+                    ) : <p className="text-sm text-gray-300">قبل الدفع، يجب أن يضيف مقدم الخدمة رمز QR الخاص به. لم يتم تحصيل أي مبلغ.</p>}
+                  </div>
+                )}
+                {booking.paymentStatus === 'submitted' && (
+                  <p className="mb-6 rounded-xl border border-blue-500/20 bg-blue-500/5 p-4 text-sm text-blue-200">
+                    تم إرسال رمز الحوالة لمقدم الخدمة. حالة الدفع معلّقة حتى يتحقق منها.
+                  </p>
+                )}
+                {booking.paymentStatus === 'paid' && (
+                  <p className="mb-6 rounded-xl border border-green-500/20 bg-green-500/5 p-4 text-sm text-green-200">
+                    تم التحقق من الحوالة وأصبح الحجز مكتملًا.
+                  </p>
+                )}
 
                 {booking.notes && (
                   <div className="mb-8 p-5 bg-white/5 rounded-xl border border-glassBorder">

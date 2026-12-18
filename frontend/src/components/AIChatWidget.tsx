@@ -45,7 +45,9 @@ export default function AIChatWidget() {
       console.error('Error sending message:', error);
       const errorMessage: ChatMessage = {
         role: 'assistant',
-        content: 'عذراً، حدث خطأ. يرجى المحاولة لاحقاً.',
+        content: error instanceof Error && error.message
+          ? error.message
+          : 'عذراً، حدث خطأ. يرجى المحاولة لاحقاً.',
       };
       setMessages((prev) => [...prev, errorMessage]);
     } finally {

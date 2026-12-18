@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
 import Navbar from '../components/Navbar';
 import Loading from '../components/Loading';
-import apiClient from '../services/api';
 import { Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Heart, HeartCrack, ChevronRight, Star, MapPin } from 'lucide-react';
+import { useAuthStore } from '../store/authStore';
+import { placeService } from '../services/places';
 
 interface Favorite {
   id: string;
+  _id?: string;
   placeId: string;
   category?: string;
   createdAt: string;
@@ -28,29 +31,28 @@ interface Favorite {
 }
 
 export default function Favorites() {
+  const { user } = useAuthStore();
+  const navigate = useNavigate();
   const [favorites, setFavorites] = useState<Favorite[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
 
   useEffect(() => {
+    if (!user) {
+      navigate('/login');
+      return;
+    }
     fetchFavorites();
-  }, [selectedCategory]);
+  }, [selectedCategory, user, navigate]);
 
   const fetchFavorites = async () => {
     try {
       setLoading(true);
-      const url = selectedCategory
-        ? `/favorites?category=${selectedCategory}`
-        : '/favorites';
-      
-      const response = await apiClient.get<{
-        success: boolean;
-        data: Favorite[];
-        byCategory?: Array<{ category: string; count: number }>;
-      }>(url);
-
-      setFavorites(response.data.data);
+      const allFavorites = await placeService.getFavorites();
+      setFavorites(selectedCategory
+        ? allFavorites.filter((favorite: Favorite) => favorite.category === selectedCategory)
+        : allFavorites);
     } catch (err: any) {
       setError(err.response?.data?.message || 'فشل في تحميل المفضلة');
     } finally {
@@ -60,7 +62,7 @@ export default function Favorites() {
 
   const removeFavorite = async (placeId: string) => {
     try {
-      await apiClient.delete(`/places/${placeId}/favorites`);
+      await placeService.removeFavorite(placeId);
       setFavorites(favorites.filter((fav) => fav.placeId !== placeId));
     } catch (err: any) {
       setError(err.response?.data?.message || 'فشل في إزالة من المفضلة');
@@ -134,7 +136,7 @@ export default function Favorites() {
             <AnimatePresence>
               {favorites.map((favorite, i) => (
                 <motion.div
-                  key={favorite.id}
+                  key={favorite._id || favorite.id || `${favorite.placeId}-${i}`}
                   initial={{ opacity: 0, scale: 0.95, y: 20 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.9, y: 20 }}

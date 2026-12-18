@@ -18,6 +18,10 @@ class EmailService {
     });
   }
 
+  isConfigured(): boolean {
+    return Boolean(process.env.SMTP_USER && process.env.SMTP_PASS);
+  }
+
   // إرسال بريد إلكتروني للإشعارات
   async sendNotificationEmail(
     to: string,

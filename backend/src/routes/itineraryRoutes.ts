@@ -16,20 +16,6 @@ import {
 
 const router = express.Router();
 
-console.log('itinerary handlers:', {
-  createItinerary,
-  getUserItineraries,
-  getPublicItineraries,
-  getItinerary,
-  updateItinerary,
-  deleteItinerary,
-  likeItinerary,
-  addDayToItinerary,
-  addItemToDay,
-  shareItinerary,
-  copyItinerary,
-});
-
 router.post('/', protect, createItinerary);
 router.get('/me', protect, getUserItineraries);
 router.get('/public', getPublicItineraries);

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Activity, Plus, Trash2, Shield, Heart, MapPin, Clock, Calendar, AlertCircle } from 'lucide-react';
+import { Activity, Plus, Shield, Heart, MapPin, Clock, Calendar, AlertCircle } from 'lucide-react';
 import { travelAssistantService, HealthFacility, Vaccination, MedicationSchedule } from '../services/travelAssistant';
 import { useAuthStore } from '../store/authStore';
 import Navbar from './Navbar';
@@ -15,7 +15,7 @@ export default function Health() {
   const [medData, setMedData] = useState({
     medicationName: '',
     dosage: '',
-    schedule: {},
+    schedule: { time: '', repeat: 'daily' } as Record<string, string>,
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone
   });
 
@@ -64,12 +64,38 @@ export default function Health() {
         timezone: medData.timezone
       });
       setShowMedForm(false);
-      setMedData({ medicationName: '', dosage: '', schedule: {}, timezone: medData.timezone });
+      setMedData({ medicationName: '', dosage: '', schedule: { time: '', repeat: 'daily' }, timezone: medData.timezone });
       loadMedications();
     } catch (error) {
       console.error('Failed to add medication:', error);
     }
   };
+
+  useEffect(() => {
+    if (!medications.length || typeof window === 'undefined' || !('Notification' in window)) return;
+    const scheduleMedReminder = async () => {
+      if (Notification.permission === 'default') await Notification.requestPermission();
+      if (Notification.permission !== 'granted') return;
+      medications.forEach((medication) => {
+        const time = medication.schedule?.time;
+        if (!time || typeof time !== 'string') return;
+        const [hours, minutes] = time.split(':').map(Number);
+        if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return;
+        const now = new Date();
+        const target = new Date(now);
+        target.setHours(hours, minutes, 0, 0);
+        if (target <= now) target.setDate(target.getDate() + 1);
+        const delay = Math.min(target.getTime() - now.getTime(), 2147483647);
+        window.setTimeout(() => {
+          new Notification(`موعد دواء: ${medication.medicationName}`, {
+            body: `الجرعة: ${medication.dosage}`,
+            tag: `medication-${medication.id}`,
+          });
+        }, delay);
+      });
+    };
+    void scheduleMedReminder();
+  }, [medications]);
 
   return (
     <div className="min-h-screen bg-background font-cairo text-white">
@@ -86,7 +112,7 @@ export default function Health() {
             <span className="text-sm font-bold uppercase tracking-wider">صحة وسلامة المسافر</span>
           </div>
           <h1 className="text-4xl md:text-5xl font-bold mb-4 font-cairo">عافيتك تهمنا</h1>
-          <p className="text-gray-400 max-w-xl mx-auto">نقدم لك الدعم الصحي المتكامل، من مرافق قريبة إلى تنظيم مواعيد الأدوية بدقة.</p>
+          <p className="text-gray-400 max-w-xl mx-auto">إدارة مواعيد الأدوية ومعلومات مرافق الرعاية والتطعيمات قبل السفر.</p>
         </motion.div>
 
         <div className="grid lg:grid-cols-3 gap-8">
@@ -114,33 +140,30 @@ export default function Health() {
                   <p className="text-gray-500">جاري البحث عن أقرب المرافق...</p>
                 </div>
               ) : (
-                <div className="grid md:grid-cols-2 gap-4">
-                  {facilities.map((facility, index) => (
-                    <motion.div 
-                      key={index}
-                      whileHover={{ y: -5 }}
-                      className="p-5 bg-white/5 border border-glassBorder rounded-2xl group hover:border-accent/30 transition-all"
-                    >
-                      <div className="flex items-start justify-between mb-4">
-                        <div className={`p-3 rounded-lg ${facility.type === 'hospital' ? 'bg-red-500/10 text-red-500' : 'bg-blue-500/10 text-blue-500'}`}>
-                          <Activity size={20} />
+                facilities.length ? (
+                  <div className="grid md:grid-cols-2 gap-4">
+                    {facilities.map((facility, index) => (
+                      <motion.div key={index} whileHover={{ y: -5 }} className="p-5 bg-white/5 border border-glassBorder rounded-2xl group hover:border-accent/30 transition-all">
+                        <div className="flex items-start justify-between mb-4">
+                          <div className={`p-3 rounded-lg ${facility.type === 'hospital' ? 'bg-red-500/10 text-red-500' : 'bg-blue-500/10 text-blue-500'}`}>
+                            <Activity size={20} />
+                          </div>
+                          <span className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest ${facility.insuranceAccepted ? 'bg-green-500/20 text-green-400' : 'bg-white/10 text-gray-500'}`}>
+                            {facility.insuranceAccepted ? 'تأمين مقبول' : 'تأمين غير محدد'}
+                          </span>
                         </div>
-                        <span className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest ${
-                          facility.insuranceAccepted ? 'bg-green-500/20 text-green-400' : 'bg-white/10 text-gray-500'
-                        }`}>
-                          {facility.insuranceAccepted ? 'تأمين مقبول' : 'خاص / نقدي'}
-                        </span>
-                      </div>
-                      <h4 className="text-lg font-bold mb-1">{facility.name}</h4>
-                      <div className="flex items-center gap-2 text-gray-500 text-sm">
-                        <MapPin size={14} />
-                        <span>{facility.distance}</span>
-                        <span className="mx-1">•</span>
-                        <span>{facility.type === 'hospital' ? 'مستشفى' : 'صيدلية'}</span>
-                      </div>
-                    </motion.div>
-                  ))}
-                </div>
+                        <h4 className="text-lg font-bold mb-1">{facility.name}</h4>
+                        <div className="flex items-center gap-2 text-gray-500 text-sm">
+                          <MapPin size={14} />
+                          <span>{facility.distance}</span>
+                          <span className="mx-1">•</span>
+                          <span>{facility.type}</span>
+                        </div>
+                        {facility.sourceUrl && <a className="mt-3 block text-xs text-accent underline" href={facility.sourceUrl} target="_blank" rel="noreferrer">مصدر البيانات</a>}
+                      </motion.div>
+                    ))}
+                  </div>
+                ) : <p className="py-8 text-center text-gray-400">اتصل بطوارئ المستشفى القريب في الحالات الحرجة.</p>
               )}
             </div>
 
@@ -152,19 +175,16 @@ export default function Health() {
                 </div>
                 <h2 className="text-2xl font-bold">التطعيمات والإشعارات الصحية</h2>
               </div>
-              <div className="grid md:grid-cols-2 gap-4">
-                {vaccinations.map((vac, index) => (
-                  <div key={index} className="flex items-center justify-between p-4 bg-white/5 border border-glassBorder rounded-xl">
-                    <div className="flex items-center gap-3">
-                      <div className="w-2 h-2 rounded-full bg-accent animate-pulse" />
-                      <span className="font-bold">{vac.name}</span>
+              {vaccinations.length ? (
+                <div className="grid md:grid-cols-2 gap-4">
+                  {vaccinations.map((vac, index) => (
+                    <div key={index} className="flex items-center justify-between p-4 bg-white/5 border border-glassBorder rounded-xl">
+                      <div className="flex items-center gap-3"><div className="w-2 h-2 rounded-full bg-accent" /><span className="font-bold">{vac.name}</span></div>
+                      <span className={`text-[10px] font-bold px-2 py-1 rounded ${vac.recommended ? 'text-accent' : 'text-gray-500'}`}>{vac.recommended ? 'موصى به' : 'غير موصى به'}</span>
                     </div>
-                    <span className={`text-[10px] font-bold px-2 py-1 rounded ${vac.recommended ? 'text-accent' : 'text-gray-500'}`}>
-                      {vac.recommended ? 'موصى به بشدة' : 'اختياري'}
-                    </span>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              ) : <p className="text-gray-400">استشر طبيباً أو جهة صحية رسمية قبل السفر.</p>}
             </div>
           </motion.div>
 
@@ -215,6 +235,13 @@ export default function Health() {
                       onChange={(e) => setMedData({...medData, dosage: e.target.value})}
                       className="w-full bg-white/5 border border-glassBorder rounded-xl px-4 py-3 focus:outline-none focus:border-accent"
                     />
+                    <input
+                      type="time"
+                      required
+                      value={medData.schedule.time}
+                      onChange={(event) => setMedData({ ...medData, schedule: { ...medData.schedule, time: event.target.value } })}
+                      className="w-full bg-white/5 border border-glassBorder rounded-xl px-4 py-3 focus:outline-none focus:border-accent"
+                    />
                     <div className="flex gap-2">
                        <input 
                         type="text" 
@@ -250,7 +277,6 @@ export default function Health() {
                           <span className="text-xs text-gray-500">{med.dosage}</span>
                         </div>
                       </div>
-                      <button className="p-2 hover:bg-red-500/10 rounded-lg text-red-500/50 hover:text-red-500 transition-all opacity-0 group-hover:opacity-100 italic text-[10px]">حذف</button>
                     </div>
                   ))
                 )}
@@ -259,7 +285,7 @@ export default function Health() {
               <div className="mt-8 p-4 bg-accent/5 border border-accent/20 rounded-xl flex gap-3">
                 <AlertCircle size={20} className="text-accent shrink-0" />
                 <p className="text-[10px] leading-relaxed text-accent/80 font-bold">
-                  تنبيه: سيقوم التطبيق بتعديل مواعيد التنبيهات تلقائياً عند تغيير المناطق الزمنية لضمان استمرارية جرعاتك بدقة.
+                  التنبيهات المحلية تعمل داخل الموقع فقط بعد منح المتصفح إذن الإشعارات ولا تنفذ على الخادم.
                 </p>
               </div>
             </div>

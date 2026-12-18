@@ -19,7 +19,7 @@ export default function AdminEditPlace() {
 
   const fetchPlace = async () => {
     try {
-      const response = await apiClient.get(`/places/${id}`);
+      const response = await apiClient.get(`/admin/places/${id}`);
       setFormData(response.data.data || response.data);
     } catch (err) {
       setError('فشل في تحميل بيانات المكان');

@@ -3,6 +3,7 @@ import { motion, AnimatePresence, Reorder } from 'framer-motion';
 import { Calendar, Clock, MapPin, Share2, Plus, Trash2, Save, Copy, Send, Layout, ListTodo, Sparkles, Filter, Info } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import Navbar from './Navbar';
+import { itinerariesService } from '../services/itineraries';
 
 interface ItineraryItem {
   id: string;
@@ -22,6 +23,19 @@ export default function ItineraryPlanner() {
 
   const [activeDay, setActiveDay] = useState(1);
   const [isSaved, setIsSaved] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    const saved = localStorage.getItem(`itinerary-items-${user?.id || 'guest'}-${activeDay}`);
+    if (saved) {
+      try { setItems(JSON.parse(saved)); } catch {}
+    }
+  }, [activeDay, user?.id]);
+
+  useEffect(() => {
+    localStorage.setItem(`itinerary-items-${user?.id || 'guest'}-${activeDay}`, JSON.stringify(items));
+  }, [items, activeDay, user?.id]);
 
   const addItem = () => {
     const newItem: ItineraryItem = {
@@ -38,9 +52,59 @@ export default function ItineraryPlanner() {
     setItems(items.filter(item => item.id !== id));
   };
 
-  const saveItinerary = () => {
-    setIsSaved(true);
-    setTimeout(() => setIsSaved(false), 3000);
+  const saveItinerary = async () => {
+    setSaveError('');
+    if (!user) {
+      setSaveError('يرجى تسجيل الدخول لحفظ الخطة في حسابك.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const today = new Date();
+      const end = new Date(today);
+      end.setDate(today.getDate() + 4);
+      await itinerariesService.createItinerary({
+        titleAr: `خطة رحلة دمشق — اليوم ${activeDay}`,
+        descriptionAr: 'خطة تم تنظيمها داخل مخطط الرحلات.',
+        startDate: today.toISOString(),
+        endDate: end.toISOString(),
+        isPublic: false,
+        days: [{ dayNumber: activeDay, items: items.map((item) => ({
+          placeName: item.name,
+          time: item.time,
+          location: item.location,
+        })) }],
+      });
+      setIsSaved(true);
+      setTimeout(() => setIsSaved(false), 3000);
+    } catch (error: any) {
+      setSaveError(error.response?.data?.message || 'تعذر حفظ الخطة حالياً.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const applyTemplate = (template: 'day' | 'markets') => {
+    setItems(template === 'day'
+      ? [
+          { id: 'template-mosque', name: 'الجامع الأموي الكبير', time: '09:00 AM', type: 'visit', location: 'دمشق القديمة' },
+          { id: 'template-palace', name: 'قصر العظم', time: '11:00 AM', type: 'visit', location: 'سوق البزورية' },
+          { id: 'template-souq', name: 'سوق الحميدية', time: '02:00 PM', type: 'visit', location: 'دمشق القديمة' },
+        ]
+      : [
+          { id: 'template-souq', name: 'سوق الحميدية', time: '09:00 AM', type: 'visit', location: 'دمشق القديمة' },
+          { id: 'template-bimaristan', name: 'البيمارستان النوري', time: '11:00 AM', type: 'visit', location: 'دمشق القديمة' },
+          { id: 'template-khan', name: 'خان أسعد باشا', time: '02:00 PM', type: 'visit', location: 'سوق الحميدية' },
+        ]);
+  };
+
+  const copyItem = async (item: ItineraryItem) => {
+    await navigator.clipboard?.writeText(`${item.name} - ${item.time} - ${item.location}`);
+  };
+
+  const shareViaWhatsApp = () => {
+    const text = items.map((item) => `${item.time} - ${item.name} (${item.location})`).join('\n');
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
   };
 
   return (
@@ -86,7 +150,7 @@ export default function ItineraryPlanner() {
                     <ChevronRight size={16} />
                   </button>
                 ))}
-                <button className="w-full p-4 border border-glassBorder border-dashed rounded-xl text-gray-500 hover:text-white hover:border-accent transition-all flex items-center justify-center gap-2 text-sm">
+                <button onClick={() => setActiveDay((day) => Math.min(day + 1, 5))} className="w-full p-4 border border-glassBorder border-dashed rounded-xl text-gray-500 hover:text-white hover:border-accent transition-all flex items-center justify-center gap-2 text-sm">
                   <Plus size={16} />
                   إضافة يوم جديد
                 </button>
@@ -98,8 +162,8 @@ export default function ItineraryPlanner() {
                     <h4 className="font-bold text-sm">نماذج جاهزة</h4>
                  </div>
                  <div className="space-y-3">
-                    <button className="w-full text-right p-3 bg-white/5 border border-glassBorder rounded-lg text-[10px] uppercase font-bold text-gray-500 hover:text-accent hover:border-accent transition-colors">دمشق في 24 ساعة</button>
-                    <button className="w-full text-right p-3 bg-white/5 border border-glassBorder rounded-lg text-[10px] uppercase font-bold text-gray-500 hover:text-accent hover:border-accent transition-colors">جولة الأسواق القديمة</button>
+                    <button onClick={() => applyTemplate('day')} className="w-full text-right p-3 bg-white/5 border border-glassBorder rounded-lg text-[10px] uppercase font-bold text-gray-500 hover:text-accent hover:border-accent transition-colors">دمشق في 24 ساعة</button>
+                    <button onClick={() => applyTemplate('markets')} className="w-full text-right p-3 bg-white/5 border border-glassBorder rounded-lg text-[10px] uppercase font-bold text-gray-500 hover:text-accent hover:border-accent transition-colors">جولة الأسواق القديمة</button>
                  </div>
               </div>
             </div>
@@ -115,9 +179,11 @@ export default function ItineraryPlanner() {
                      </div>
                      <h2 className="text-2xl font-bold font-cairo">جدول اليوم {activeDay}</h2>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex flex-col items-end gap-2">
+                     {saveError && <p className="text-xs text-red-300">{saveError}</p>}
                      <button 
                         onClick={saveItinerary}
+                        disabled={saving}
                         className={`px-6 py-2.5 rounded-xl font-bold flex items-center gap-2 transition-all ${
                            isSaved ? 'bg-green-500 text-white' : 'bg-white/5 border border-glassBorder hover:bg-white/10'
                         }`}
@@ -148,7 +214,7 @@ export default function ItineraryPlanner() {
                             </div>
                          </div>
                          <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                            <button className="p-2 bg-white/5 rounded-lg hover:text-blue-400 transition-colors"><Copy size={16} /></button>
+                            <button onClick={() => copyItem(item)} className="p-2 bg-white/5 rounded-lg hover:text-blue-400 transition-colors" aria-label="نسخ المحطة"><Copy size={16} /></button>
                             <button 
                               onClick={() => removeItem(item.id)}
                               className="p-2 bg-white/5 rounded-lg hover:text-red-400 transition-colors"
@@ -191,15 +257,15 @@ export default function ItineraryPlanner() {
                 </p>
 
                 <div className="space-y-4">
-                   <button className="w-full py-4 bg-gradient-gold text-secondary font-bold rounded-2xl hover:shadow-[0_0_20px_rgba(212,175,55,0.4)] transition-all flex items-center justify-center gap-2">
+                   <button onClick={shareViaWhatsApp} className="w-full py-4 bg-gradient-gold text-secondary font-bold rounded-2xl hover:shadow-[0_0_20px_rgba(212,175,55,0.4)] transition-all flex items-center justify-center gap-2">
                       <Send size={18} />
                       إرسال عبر واتساب
                    </button>
-                   <button className="w-full py-4 bg-white/5 border border-glassBorder text-white font-bold rounded-2xl hover:bg-white/10 transition-all flex items-center justify-center gap-2">
+                   <button onClick={() => navigator.clipboard?.writeText(items.map((item) => `${item.time} - ${item.name} (${item.location})`).join('\n'))} className="w-full py-4 bg-white/5 border border-glassBorder text-white font-bold rounded-2xl hover:bg-white/10 transition-all flex items-center justify-center gap-2">
                       <Copy size={18} />
                       نسخ رابط المشاركة
                    </button>
-                   <button className="w-full py-4 bg-white/5 border border-glassBorder text-white font-bold rounded-2xl hover:bg-white/10 transition-all flex items-center justify-center gap-2">
+                   <button onClick={() => window.print()} className="w-full py-4 bg-white/5 border border-glassBorder text-white font-bold rounded-2xl hover:bg-white/10 transition-all flex items-center justify-center gap-2">
                       <Layout size={18} />
                       تصدير كملف PDF
                    </button>

@@ -35,12 +35,41 @@ export default function ChatSupport() {
   const [subject, setSubject] = useState('');
   const [showNewChat, setShowNewChat] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const acceptedChatIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (user && isOpen) fetchUserChats();
   }, [user, isOpen]);
+
+  useEffect(() => {
+    if (!user) return;
+    const refresh = async () => {
+      try {
+        const response = await apiClient.get('/chat');
+        const chatsData = (response.data.data || []).map((chat: any) => ({
+          ...chat,
+          id: chat._id || chat.id,
+          status: chat.status === 'closed' || chat.status === 'resolved' ? 'closed' : 'open',
+        }));
+        setChats(chatsData);
+        const accepted = chatsData.find((chat: Chat) =>
+          Boolean((chat as any).agentId) &&
+          String(chat.id) !== acceptedChatIdRef.current
+        );
+        if (accepted) {
+          acceptedChatIdRef.current = String(accepted.id);
+          setIsOpen(true);
+          await openChat(accepted);
+        }
+      } catch {}
+    };
+    refresh();
+    const interval = window.setInterval(refresh, 10000);
+    return () => window.clearInterval(interval);
+  }, [user]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -51,10 +80,37 @@ export default function ChatSupport() {
   }, [activeChat, isOpen]);
 
   const fetchUserChats = async () => {
+    setError('');
     try {
       const response = await apiClient.get('/chat');
-      setChats(response.data);
-    } catch {}
+      setChats((response.data.data || []).map((chat: any) => ({
+        ...chat,
+        id: chat._id || chat.id,
+        status: chat.status === 'closed' || chat.status === 'resolved' ? 'closed' : 'open',
+      })));
+    } catch (requestError: any) {
+      setError(requestError.response?.data?.message || 'تعذر تحميل المحادثات');
+    }
+  };
+
+  const openChat = async (chat: Chat) => {
+    try {
+      const response = await apiClient.get(`/chat/${chat.id}`);
+      const payload = response.data?.data || response.data;
+      setActiveChat({
+        ...(payload.chat || chat),
+        id: payload.chat?._id || chat.id,
+        status: payload.chat?.status === 'closed' || payload.chat?.status === 'resolved' ? 'closed' : 'open',
+        messages: (payload.messages || []).map((message: any) => ({
+          ...message,
+          id: message._id || message.id,
+          content: message.content,
+          senderId: message.senderId?._id || message.senderId?.id || message.senderId,
+        })),
+      });
+    } catch (requestError: any) {
+      setError(requestError.response?.data?.message || 'تعذر تحميل المحادثة');
+    }
   };
 
   const handleStartChat = async () => {
@@ -66,7 +122,9 @@ export default function ChatSupport() {
       setActiveChat(response.data);
       setSubject('');
       setShowNewChat(false);
-    } catch {}
+    } catch (requestError: any) {
+      setError(requestError.response?.data?.message || 'تعذر إنشاء المحادثة');
+    }
     finally { setLoading(false); }
   };
 
@@ -74,10 +132,12 @@ export default function ChatSupport() {
     if (!newMessage.trim() || !activeChat) return;
     try {
       setLoading(true);
-      const response = await apiClient.post(`/chat/${activeChat.id}/messages`, { message: newMessage });
-      setActiveChat(prev => prev ? ({ ...prev, messages: [...(prev.messages || []), response.data] }) : prev);
+      const response = await apiClient.post(`/chat/${activeChat.id}/messages`, { content: newMessage });
+      setActiveChat(prev => prev ? ({ ...prev, messages: [...(prev.messages || []), response.data.data] }) : prev);
       setNewMessage('');
-    } catch {}
+    } catch (requestError: any) {
+      setError(requestError.response?.data?.message || 'تعذر إرسال الرسالة');
+    }
     finally { setLoading(false); }
   };
 
@@ -144,6 +204,7 @@ export default function ChatSupport() {
 
             {/* Body */}
             <div className="flex-1 overflow-y-auto p-4">
+              {error && <p role="alert" className="mb-4 rounded-xl border border-red-500/20 bg-red-500/10 p-3 text-sm text-red-300">{error}</p>}
               {/* Chat List View */}
               {!activeChat && !showNewChat && (
                 <div className="space-y-3">
@@ -156,7 +217,7 @@ export default function ChatSupport() {
                     chats.map(chat => (
                       <button
                         key={chat.id}
-                        onClick={() => setActiveChat(chat)}
+                        onClick={() => openChat(chat)}
                         className="w-full text-right p-4 bg-white/5 hover:bg-white/10 border border-white/5 hover:border-accent/30 rounded-2xl transition-all"
                       >
                         <p className="font-bold text-white text-sm">{chat.subject}</p>

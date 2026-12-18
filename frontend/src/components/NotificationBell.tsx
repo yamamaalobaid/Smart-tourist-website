@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Bell, X, Check, CheckCheck } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import { useI18n } from '../services/i18n';
+import apiClient from '../services/api';
 
 interface Notification {
   id: string;
@@ -12,42 +13,6 @@ interface Notification {
   read: boolean;
   time: Date;
 }
-
-// Simulated notifications (connected to real booking events in production)
-const generateNotifications = (): Notification[] => [
-  {
-    id: '1',
-    type: 'booking',
-    title: 'تم تأكيد حجزك',
-    body: 'حجزك في المسجد الأموي تم تأكيده بنجاح!',
-    read: false,
-    time: new Date(Date.now() - 1000 * 60 * 5),
-  },
-  {
-    id: '2',
-    type: 'promo',
-    title: 'عرض خاص 🎉',
-    body: 'خصم 20% على جميع جولات الحي القديم هذا الأسبوع!',
-    read: false,
-    time: new Date(Date.now() - 1000 * 60 * 30),
-  },
-  {
-    id: '3',
-    type: 'review',
-    title: 'شكراً لتقييمك!',
-    body: 'تقييمك لمطعم أبو شاكر تم نشره وسيساعد المسافرين الآخرين.',
-    read: true,
-    time: new Date(Date.now() - 1000 * 60 * 60 * 2),
-  },
-  {
-    id: '4',
-    type: 'system',
-    title: 'مرحباً بك في دمشق سياحة',
-    body: 'اكتشف أجمل الأماكن السياحية وأضفها إلى قائمة مفضلتك.',
-    read: true,
-    time: new Date(Date.now() - 1000 * 60 * 60 * 24),
-  },
-];
 
 const typeColors: Record<string, string> = {
   booking: 'bg-green-500/20 text-green-400 border-green-500/30',
@@ -81,7 +46,16 @@ export default function NotificationBell() {
 
   useEffect(() => {
     if (user) {
-      setNotifications(generateNotifications());
+      apiClient.get('/notifications').then(({ data }) => {
+        setNotifications((data.data?.notifications || []).map((item: any) => ({
+          id: item._id,
+          type: item.type === 'promotion' ? 'promo' : item.type,
+          title: item.titleAr,
+          body: item.messageAr,
+          read: item.isRead,
+          time: new Date(item.createdAt),
+        })));
+      }).catch(() => setNotifications([]));
     }
   }, [user]);
 
@@ -89,14 +63,17 @@ export default function NotificationBell() {
 
   const markAllRead = () => {
     setNotifications(prev => prev.map(n => ({ ...n, read: true })));
+    void apiClient.patch('/notifications/read-all');
   };
 
   const markRead = (id: string) => {
     setNotifications(prev => prev.map(n => n.id === id ? { ...n, read: true } : n));
+    void apiClient.patch(`/notifications/${id}/read`);
   };
 
   const remove = (id: string) => {
     setNotifications(prev => prev.filter(n => n.id !== id));
+    void apiClient.delete(`/notifications/${id}`);
   };
 
   if (!user) return null;

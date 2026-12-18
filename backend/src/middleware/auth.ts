@@ -35,6 +35,14 @@ export const protect = async (req: AuthRequest, res: Response, next: NextFunctio
       });
     }
 
+    if (user.isActive === false) {
+      return res.status(403).json({
+        success: false,
+        code: 'ACCOUNT_DISABLED',
+        error: 'This account has been disabled',
+      });
+    }
+
     req.user = user;
     next();
   } catch (error) {

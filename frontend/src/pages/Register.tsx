@@ -3,7 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
 import apiClient from '../services/api';
 import { motion } from 'framer-motion';
-import { MapPin, User, Mail, Phone, Lock, AlertCircle, ArrowRight, Shield, Globe } from 'lucide-react';
+import { MapPin, User, Mail, Phone, Lock, AlertCircle, ArrowRight } from 'lucide-react';
 
 export default function Register() {
   const navigate = useNavigate();
@@ -15,11 +15,22 @@ export default function Register() {
     password: '',
     confirmPassword: '',
     phone: '',
+    accountType: 'user',
+    businessNameAr: '',
+    businessNameEn: '',
+    businessCategory: 'hotel',
+    businessDescriptionAr: '',
+    businessDescriptionEn: '',
+    businessAddressAr: '',
+    businessAddressEn: '',
+    businessWebsite: '',
   });
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [serviceDetails, setServiceDetails] = useState({ primary: '' });
   const [loading, setLoading] = useState(false);
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));
   };
@@ -27,6 +38,7 @@ export default function Register() {
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setSuccess('');
 
     if (formData.password !== formData.confirmPassword) {
       setError('كلمات السر غير متطابقة');
@@ -42,11 +54,28 @@ export default function Register() {
         email: formData.email,
         password: formData.password,
         phone: formData.phone,
+        accountType: formData.accountType,
+        business: formData.accountType === 'business_owner' ? {
+          nameAr: formData.businessNameAr,
+          nameEn: formData.businessNameEn,
+          category: formData.businessCategory,
+          descriptionAr: formData.businessDescriptionAr,
+          descriptionEn: formData.businessDescriptionEn,
+          addressAr: formData.businessAddressAr,
+          addressEn: formData.businessAddressEn,
+          phone: formData.phone,
+          website: formData.businessWebsite,
+          serviceDetails,
+        } : undefined,
       });
 
+      if (response.data.requiresApproval) {
+        setSuccess(response.data.message);
+        return;
+      }
       const { token, user } = response.data;
       setAuth(token, user);
-      navigate('/');
+      navigate(formData.accountType === 'business_owner' ? '/provider' : '/');
     } catch (err: any) {
       setError(err.response?.data?.message || 'حدث خطأ في التسجيل. يرجى المحاولة لاحقاً.');
     } finally {
@@ -100,6 +129,11 @@ export default function Register() {
             <p className="text-red-400 text-xs font-bold leading-relaxed">{error}</p>
           </motion.div>
         )}
+        {success && (
+          <motion.div className="mb-8 rounded-2xl border border-green-500/30 bg-green-500/10 p-4 text-sm font-bold leading-relaxed text-green-300">
+            {success}
+          </motion.div>
+        )}
 
         <form onSubmit={handleRegister} className="space-y-6">
           <div className="grid md:grid-cols-2 gap-6">
@@ -117,6 +151,7 @@ export default function Register() {
                   required
                 />
               </div>
+
             </div>
             <div className="space-y-2">
               <label className="text-[10px] uppercase tracking-widest text-gray-500 font-bold ml-1">الاسم الأخير</label>
@@ -162,6 +197,76 @@ export default function Register() {
               />
             </div>
           </div>
+
+          <div className="space-y-2">
+            <label className="text-[10px] uppercase tracking-widest text-gray-500 font-bold ml-1">نوع الحساب</label>
+            <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label="نوع الحساب">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={formData.accountType === 'user'}
+                onClick={() => setFormData(prev => ({ ...prev, accountType: 'user' }))}
+                className={`rounded-2xl border px-4 py-4 text-sm font-bold transition-all ${
+                  formData.accountType === 'user'
+                    ? 'border-accent bg-accent/15 text-accent'
+                    : 'border-white/10 bg-white/5 text-gray-300 hover:border-white/30'
+                }`}
+              >
+                سائح
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={formData.accountType === 'business_owner'}
+                onClick={() => setFormData(prev => ({ ...prev, accountType: 'business_owner' }))}
+                className={`rounded-2xl border px-4 py-4 text-sm font-bold transition-all ${
+                  formData.accountType === 'business_owner'
+                    ? 'border-accent bg-accent/15 text-accent'
+                    : 'border-white/10 bg-white/5 text-gray-300 hover:border-white/30'
+                }`}
+              >
+                مزود خدمة
+                <span className="mt-1 block text-[10px] font-normal opacity-75">فندق أو مطعم أو تجربة سياحية</span>
+              </button>
+            </div>
+          </div>
+
+          {formData.accountType === 'business_owner' && (
+            <div className="space-y-4 rounded-2xl border border-accent/30 bg-accent/5 p-5">
+              <div>
+                <h2 className="font-bold text-accent">تفاصيل المشروع</h2>
+                <p className="mt-1 text-xs text-gray-400">لن يتم تفعيل الدخول قبل مراجعة الإدارة والموافقة.</p>
+              </div>
+              <div className="grid gap-4 md:grid-cols-2">
+                <input name="businessNameAr" value={formData.businessNameAr} onChange={handleChange} placeholder="اسم المشروع بالعربية" required className="rounded-xl border border-white/10 bg-white/5 p-3" />
+                <input name="businessNameEn" value={formData.businessNameEn} onChange={handleChange} placeholder="Business name in English" required className="rounded-xl border border-white/10 bg-white/5 p-3" />
+                <select name="businessCategory" value={formData.businessCategory} onChange={(e) => setFormData(prev => ({ ...prev, businessCategory: e.target.value }))} className="rounded-xl border border-white/10 bg-[#111] p-3 text-white">
+                  <option value="hotel">فندق</option>
+                  <option value="restaurant">مطعم</option>
+                  <option value="tour">جولة سياحية</option>
+                  <option value="experience">تجربة سياحية</option>
+                  <option value="shop">متجر</option>
+                  <option value="taxi">تكسي ومواصلات</option>
+                  <option value="luggage_delivery">توصيل الأمتعة</option>
+                  <option value="tourist_transport">نقل سياحي</option>
+                  <option value="tour_guide">مرشد سياحي</option>
+                  <option value="car_rental">تأجير سيارات</option>
+                </select>
+                <input name="businessWebsite" value={formData.businessWebsite} onChange={handleChange} placeholder="الموقع الإلكتروني (اختياري)" className="rounded-xl border border-white/10 bg-white/5 p-3" />
+                <input name="businessAddressAr" value={formData.businessAddressAr} onChange={handleChange} placeholder="العنوان بالعربية" required className="rounded-xl border border-white/10 bg-white/5 p-3" />
+                <input name="businessAddressEn" value={formData.businessAddressEn} onChange={handleChange} placeholder="Address in English" className="rounded-xl border border-white/10 bg-white/5 p-3" />
+              </div>
+              <textarea name="businessDescriptionAr" value={formData.businessDescriptionAr} onChange={handleChange} placeholder="وصف المشروع بالعربية" rows={3} className="w-full rounded-xl border border-white/10 bg-white/5 p-3" />
+              <textarea name="businessDescriptionEn" value={formData.businessDescriptionEn} onChange={handleChange} placeholder="Project description in English" rows={3} className="w-full rounded-xl border border-white/10 bg-white/5 p-3" />
+              <input value={serviceDetails.primary} onChange={(e) => setServiceDetails({ primary: e.target.value })} placeholder={{
+                hotel: 'مثال: أنواع الغرف والخدمات المتوفرة',
+                restaurant: 'مثال: نوع المطبخ وساعات العمل',
+                tour: 'مثال: مدة الجولة وعدد الأشخاص الأقصى',
+                experience: 'مثال: مدة التجربة وما يحتاجه الزائر',
+                shop: 'مثال: المنتجات أو الحرف المتوفرة',
+              }[formData.businessCategory] || 'تفاصيل الخدمة الأساسية'} className="w-full rounded-xl border border-accent/20 bg-white/5 p-3" />
+            </div>
+          )}
 
           <div className="grid md:grid-cols-2 gap-6">
             <div className="space-y-2">
@@ -212,23 +317,6 @@ export default function Register() {
             )}
           </button>
         </form>
-
-        <div className="my-10 flex items-center gap-4">
-           <div className="h-px bg-white/10 flex-1" />
-           <span className="text-[10px] text-gray-600 font-bold uppercase tracking-widest text-center min-w-[80px]">أو المتابعة عبر</span>
-           <div className="h-px bg-white/10 flex-1" />
-        </div>
-
-        <div className="flex gap-4">
-           <button className="flex-1 py-4 bg-white/5 border border-white/10 rounded-2xl flex items-center justify-center gap-2 hover:bg-white/10 transition-all font-bold text-sm">
-              <Globe size={18} />
-              Google
-           </button>
-           <button className="flex-1 py-4 bg-white/5 border border-white/10 rounded-2xl flex items-center justify-center gap-2 hover:bg-white/10 transition-all font-bold text-sm">
-              <Shield size={18} />
-              GitHub
-           </button>
-        </div>
 
         <p className="text-center text-sm text-gray-500 mt-10 font-light">
           لديك حساب بالفعل؟{' '}

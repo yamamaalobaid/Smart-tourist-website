@@ -1,4 +1,4 @@
-import apiClient from './api';
+import apiClient, { API_BASE_URL } from './api';
 
 export interface Place {
   id?: string;
@@ -31,6 +31,16 @@ export interface Place {
     isPrimary?: boolean;
   } | null;
   distanceKm?: number | null;
+  serviceDetails?: Record<string, any>;
+  isProviderBusiness?: boolean;
+  contactVerified?: boolean;
+  bookingEnabled?: boolean;
+  paymentQrImage?: string;
+  dataSource?: string;
+  dataSourceUrl?: string;
+  dataVerifiedAt?: string;
+  dataVerificationStatus?: 'verified' | 'unverified';
+  isAdminManaged?: boolean;
 }
 
 export const PLACE_CATEGORY_OPTIONS = [
@@ -39,7 +49,7 @@ export const PLACE_CATEGORY_OPTIONS = [
   { value: 'mosque,church', label: 'ديني' },
   { value: 'park,garden', label: 'طبيعي' },
   { value: 'museum,theater,market', label: 'تعليمي وثقافي' },
-  { value: 'restaurant,cafe,hotel,spa', label: 'ترفيهي وخدمات' },
+  { value: 'cafe,spa', label: 'خدمات سياحية' },
 ];
 
 const normalizePlace = (place: any): Place => {
@@ -87,17 +97,47 @@ export const placeService = {
   },
   // Favorites
   getFavorites: async () => {
-    const response = await apiClient.get<{ data: any[] }>('/favorites');
-    return response.data.data || response.data;
+    const token = localStorage.getItem('token');
+    if (!token) return [];
+    const response = await fetch(`${API_BASE_URL}/favorites`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok) return [];
+    const body = await response.json().catch(() => ({}));
+    return body.data || [];
   },
 
   addFavorite: async (placeId: string) => {
-    const response = await apiClient.post(`/places/${placeId}/favorites`);
+    const token = localStorage.getItem('token');
+    if (!token) throw new Error('يجب تسجيل الدخول أولاً');
+    const response = await fetch(`${API_BASE_URL}/places/${placeId}/favorites`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body?.message || 'تعذر إضافة المكان للمفضلة');
+    return body;
+  },
+
+  addImage: async (placeId: string, imageUrl: string) => {
+    const response = await apiClient.post(`/places/${placeId}/images`, { imageUrl });
     return response.data;
   },
 
   removeFavorite: async (placeId: string) => {
-    const response = await apiClient.delete(`/places/${placeId}/favorites`);
-    return response.data;
+    const token = localStorage.getItem('token');
+    if (!token) throw new Error('يجب تسجيل الدخول أولاً');
+    const response = await fetch(`${API_BASE_URL}/places/${placeId}/favorites`, {
+      method: 'DELETE',
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body?.message || 'تعذر إزالة المكان من المفضلة');
+    return body;
   },
 };

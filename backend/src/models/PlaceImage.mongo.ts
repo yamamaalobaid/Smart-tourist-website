@@ -8,6 +8,7 @@ export interface IPlaceImage extends Document {
   isPrimary: boolean;
   displayOrder: number;
   uploadedBy: Types.ObjectId;
+  moderationStatus?: 'pending' | 'approved' | 'rejected';
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -20,6 +21,7 @@ const PlaceImageSchema = new Schema<IPlaceImage>({
   isPrimary: { type: Boolean, default: false },
   displayOrder: { type: Number, default: 1 },
   uploadedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+  moderationStatus: { type: String, enum: ['pending', 'approved', 'rejected'], default: 'approved', index: true },
 }, { timestamps: true });
 
 export default mongoose.model<IPlaceImage>('PlaceImage', PlaceImageSchema);

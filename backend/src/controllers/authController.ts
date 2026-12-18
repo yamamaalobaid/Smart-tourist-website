@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import jwt, { SignOptions } from 'jsonwebtoken';
-import { User } from '../models';
+import { User, Business } from '../models';
 import emailService from '../services/emailService';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -27,7 +27,8 @@ const generateToken = (id: number): string => {
 // تسجيل مستخدم جديد
 export const register = async (req: Request, res: Response) => {
   try {
-    const { email, password, firstName, lastName, phone } = req.body;
+    const { email, password, firstName, lastName, phone, accountType, business } = req.body;
+    const isBusinessOwner = accountType === 'business_owner';
     const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : email;
     const normalizedPhone = typeof phone === 'string' ? phone.trim() : phone;
 
@@ -56,6 +57,13 @@ export const register = async (req: Request, res: Response) => {
       });
     }
 
+    if (isBusinessOwner && (!business?.nameAr || !business?.nameEn || !business?.category || !business?.addressAr || !business?.phone)) {
+      return res.status(400).json({
+        success: false,
+        message: 'يرجى إدخال اسم المشروع بالعربية والإنجليزية والفئة والعنوان ورقم الهاتف',
+      });
+    }
+
     // التحقق من وجود المستخدم
     const duplicateChecks: any[] = [{ email: normalizedEmail }];
     if (normalizedPhone) {
@@ -73,12 +81,7 @@ export const register = async (req: Request, res: Response) => {
       });
     }
 
-    // إنشاء توكن التفعيل
-    const verificationToken = generateToken(Date.now());
-
-    // في development، جعل الحساب مُفعّل مباشرة للاختبار السهل
-    const env = process.env.NODE_ENV || 'development';
-    const isVerified = env === 'development' ? true : false;
+    const isVerified = true;
 
     // إنشاء المستخدم مع جميع الحقول المطلوبة
     const user = await User.create({
@@ -87,26 +90,38 @@ export const register = async (req: Request, res: Response) => {
       firstName: firstName || null,
       lastName: lastName || null,
       phone: normalizedPhone || null,
+      role: accountType === 'business_owner' ? 'business_owner' : 'user',
       language: 'ar', // القيمة الافتراضية
-      isVerified: isVerified, // مفعّل في development
-      verificationToken: verificationToken,
+      isVerified,
     } as any); // استخدم as any للتغلب على مشكلة TypeScript
+
+    if (isBusinessOwner) {
+      await Business.create({
+        ownerId: user._id,
+        nameAr: business.nameAr.trim(),
+        nameEn: business.nameEn.trim(),
+        descriptionAr: business.descriptionAr?.trim(),
+        descriptionEn: business.descriptionEn?.trim(),
+        category: business.category,
+        addressAr: business.addressAr.trim(),
+        addressEn: business.addressEn?.trim(),
+        phone: business.phone.trim(),
+        email: business.email?.trim() || normalizedEmail,
+        website: business.website?.trim(),
+        latitude: business.latitude ? Number(business.latitude) : undefined,
+        longitude: business.longitude ? Number(business.longitude) : undefined,
+        serviceDetails: business.serviceDetails || {},
+        status: 'pending',
+      });
+      return res.status(202).json({
+        success: true,
+        requiresApproval: true,
+        message: 'تم إرسال طلب مزود الخدمة للمراجعة. يمكنك تسجيل الدخول بعد موافقة الإدارة.',
+      });
+    }
 
     // توليد التوكن للمصادقة
     const token = generateToken(user.id);
-
-    // إرسال بريد الترحيب والتأكيد
-    try {
-      // استخدم sendNotificationEmail كبديل حتى تضيف sendWelcomeEmail
-      await emailService.sendNotificationEmail(
-        user.email,
-        'مرحباً بك في دليل دمشق السياحي',
-        'شكراً لتسجيلك في دليل دمشق السياحي. يرجى تفعيل حسابك للنقر على الرابط.',
-        `${process.env.CLIENT_URL}/verify-email/${verificationToken}`
-      );
-    } catch (emailError) {
-      console.error('فشل إرسال البريد الترحيبي:', emailError);
-    }
 
     res.status(201).json({
       success: true,
@@ -119,10 +134,11 @@ export const register = async (req: Request, res: Response) => {
         phone: user.phone,
         language: user.language,
         isVerified: user.isVerified,
+        isActive: user.isActive,
         avatarUrl: user.avatarUrl,
         role: user.role,
       },
-      message: 'تم إنشاء الحساب بنجاح، يرجى تفعيل بريدك الإلكتروني',
+      message: 'تم إنشاء الحساب بنجاح',
     });
   } catch (error: any) {
     console.error('Register error:', error);
@@ -161,6 +177,26 @@ export const login = async (req: Request, res: Response) => {
       return res.status(401).json({ success: false, message: 'invalid credentials' });
     }
 
+    if (user.isActive === false) {
+      return res.status(403).json({
+        success: false,
+        code: 'ACCOUNT_DISABLED',
+        message: 'هذا الحساب موقوف حالياً. يرجى التواصل مع الإدارة.',
+      });
+    }
+
+    if (user.role === 'business_owner') {
+      const business = await Business.findOne({ ownerId: user._id }).select('status rejectionReason nameAr');
+      if (!business || business.status !== 'approved') {
+        const statusMessage = business?.status === 'rejected'
+          ? `تم رفض الطلب${business.rejectionReason ? `: ${business.rejectionReason}` : ''}`
+          : business?.status === 'suspended'
+            ? 'حساب مزود الخدمة موقوف حالياً'
+            : 'حساب مزود الخدمة بانتظار موافقة الإدارة';
+        return res.status(403).json({ success: false, code: 'PROVIDER_NOT_APPROVED', message: statusMessage });
+      }
+    }
+
     user.lastLogin = new Date();
     await user.save();
     const token = generateToken(user.id);
@@ -173,109 +209,13 @@ export const login = async (req: Request, res: Response) => {
         _id: user._id,
         email: user.email, 
         firstName: user.firstName,
-        role: user.role 
+        role: user.role,
+        isActive: user.isActive,
       } 
     });
   } catch (error: any) {
     console.error('Login error:', error);
     return res.status(500).json({ success: false, message: 'login error', error: error && error.message });
-  }
-};
-
-// تفعيل الحساب
-export const verifyEmail = async (req: Request, res: Response) => {
-  try {
-    const { token } = req.params;
-
-    if (!token) {
-      return res.status(400).json({
-        success: false,
-        message: 'توكن التفعيل مطلوب',
-      });
-    }
-
-    const user = await User.findOne({ verificationToken: token });
-    if (!user) {
-      return res.status(400).json({
-        success: false,
-        message: 'توكن التفعيل غير صالح أو منتهي',
-      });
-    }
-
-    // تفعيل الحساب - استخدم undefined بدلاً من null
-    user.isVerified = true;
-    user.verificationToken = undefined;
-    await user.save();
-
-    res.json({
-      success: true,
-      message: 'تم تفعيل حسابك بنجاح',
-      user: {
-        id: user.id,
-        email: user.email,
-        firstName: user.firstName,
-        isVerified: user.isVerified,
-      },
-    });
-  } catch (error: any) {
-    console.error('Verify email error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'حدث خطأ أثناء تفعيل الحساب',
-    });
-  }
-};
-
-// إعادة إرسال بريد التفعيل
-export const resendVerification = async (req: Request, res: Response) => {
-  try {
-    const { email } = req.body;
-
-    if (!email) {
-      return res.status(400).json({
-        success: false,
-        message: 'البريد الإلكتروني مطلوب',
-      });
-    }
-
-    const user = await User.findOne({ email });
-    if (!user) {
-      return res.status(400).json({
-        success: false,
-        message: 'المستخدم غير موجود',
-      });
-    }
-
-    if (user.isVerified) {
-      return res.status(400).json({
-        success: false,
-        message: 'الحساب مفعل بالفعل',
-      });
-    }
-
-    // إنشاء توكن جديد
-    const verificationToken = generateToken(Date.now());
-    user.verificationToken = verificationToken;
-    await user.save();
-
-    // إرسال البريد باستخدام sendNotificationEmail
-    await emailService.sendNotificationEmail(
-      user.email,
-      'تفعيل حسابك في دليل دمشق السياحي',
-      'لتفعيل حسابك، يرجى النقر على الرابط أدناه:',
-      `${process.env.CLIENT_URL}/verify-email/${verificationToken}`
-    );
-
-    res.json({
-      success: true,
-      message: 'تم إرسال بريد التفعيل بنجاح',
-    });
-  } catch (error: any) {
-    console.error('Resend verification error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'حدث خطأ أثناء إرسال بريد التفعيل',
-    });
   }
 };
 
@@ -309,8 +249,28 @@ export const forgotPassword = async (req: Request, res: Response) => {
     user.resetPasswordExpire = resetPasswordExpire;
     await user.save();
 
-    // إرسال البريد
-    await emailService.sendPasswordResetEmail(user.email, resetToken);
+    if (!emailService.isConfigured()) {
+      user.resetPasswordToken = undefined;
+      user.resetPasswordExpire = undefined;
+      await user.save();
+      return res.status(503).json({
+        success: false,
+        code: 'SMTP_NOT_CONFIGURED',
+        message: 'خدمة البريد غير مفعّلة حالياً؛ لا يمكن إرسال رابط الاستعادة.',
+      });
+    }
+
+    const sent = await emailService.sendPasswordResetEmail(user.email, resetToken);
+    if (!sent) {
+      user.resetPasswordToken = undefined;
+      user.resetPasswordExpire = undefined;
+      await user.save();
+      return res.status(502).json({
+        success: false,
+        code: 'RESET_EMAIL_FAILED',
+        message: 'تعذر إرسال بريد الاستعادة حالياً.',
+      });
+    }
 
     res.json({
       success: true,
@@ -379,7 +339,7 @@ export const resetPassword = async (req: Request, res: Response) => {
 // الحصول على بيانات المستخدم الحالي
 export const getMe = async (req: any, res: Response) => {
   try {
-    const user = await User.findById(req.user.id).select('-password -verificationToken -resetPasswordToken -resetPasswordExpire');
+    const user = await User.findById(req.user.id).select('-password -resetPasswordToken -resetPasswordExpire');
 
     if (!user) {
       return res.status(404).json({

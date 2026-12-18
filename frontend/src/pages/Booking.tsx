@@ -4,10 +4,10 @@ import Navbar from '../components/Navbar';
 import Loading from '../components/Loading';
 import { placeService, Place } from '../services/places';
 import bookingService from '../services/bookings';
-import paymentService from '../services/payments';
 import { useAuthStore } from '../store/authStore';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Calendar, Users, CreditCard, ShieldCheck, Lock, ChevronRight, AlertCircle, DollarSign } from 'lucide-react';
+import { Calendar, Users, ChevronRight, AlertCircle } from 'lucide-react';
+import { isBookableCategory } from '../utils/bookingEligibility';
 
 export default function BookingPage() {
   const { placeId } = useParams<{ placeId: string }>();
@@ -23,7 +23,10 @@ export default function BookingPage() {
   const [guests, setGuests] = useState(1);
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [bookingNumber, setBookingNumber] = useState('');
   const [error, setError] = useState('');
+  const [notBookable, setNotBookable] = useState(false);
+  const today = new Date().toISOString().slice(0, 10);
 
   useEffect(() => {
     if (!placeId) return;
@@ -31,6 +34,7 @@ export default function BookingPage() {
       try {
         const p = await placeService.getPlaceById(placeId);
         setPlace(p);
+        setNotBookable(p.bookingEnabled === false || !isBookableCategory(p.category));
       } catch (err) {
         console.error('Failed to load place for booking', err);
       } finally {
@@ -45,19 +49,18 @@ export default function BookingPage() {
     return null;
   }
 
-  const calculateTotal = () => {
-    if (!place) return 0;
-    const s = new Date(startDate);
-    const e = new Date(endDate);
-    const nights = Math.max(1, Math.round((e.getTime() - s.getTime()) / (1000 * 60 * 60 * 24)));
-    const base = (place.entryFee || 1000) as number;
-    return base * guests * (isNaN(nights) ? 1 : nights);
-  };
-
   const handleNextStep = () => {
     if (step === 1) {
       if (!startDate || !endDate) {
         setError('الرجاء اختيار تاريخ البداية وتاريخ النهاية');
+        return;
+      }
+      const start = new Date(`${startDate}T00:00:00`);
+      const end = new Date(`${endDate}T00:00:00`);
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      if (start < today || end <= start) {
+        setError('تأكد من أن الوصول اليوم أو بعده وأن المغادرة بعد تاريخ الوصول');
         return;
       }
       setError('');
@@ -79,14 +82,10 @@ export default function BookingPage() {
         endDate: new Date(endDate).toISOString(),
         guests,
         notes,
+        serviceType: place.category === 'hotel' ? 'hotel' : undefined,
       });
-      const session = await paymentService.createSession(booking.id);
-
-      if (!session.url) {
-        throw new Error('تعذر إنشاء رابط الدفع');
-      }
-
-      window.location.href = session.url;
+      setBookingNumber(booking.bookingNumber);
+      setStep(3);
     } catch (err: any) {
       setError(err?.response?.data?.message || err?.message || 'فشل إنشاء الحجز');
     } finally {
@@ -95,6 +94,20 @@ export default function BookingPage() {
   };
 
   if (loading) return <Loading />;
+  if (notBookable && place) {
+    return (
+      <div className="min-h-screen bg-background font-cairo text-white">
+        <Navbar />
+        <main className="mx-auto max-w-xl px-4 pt-40 text-center">
+          <h1 className="text-3xl font-black">هذا المكان لا يحتاج حجزًا</h1>
+          <p className="mt-4 text-gray-400">يمكنك زيارة {place.nameAr} مباشرة خلال أوقات الزيارة المعلنة.</p>
+          <button onClick={() => navigate(`/places/${place._id}`)} className="mt-8 rounded-xl bg-gradient-gold px-6 py-3 font-bold text-secondary">
+            العودة إلى تفاصيل المكان
+          </button>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background font-cairo text-white">
@@ -107,8 +120,8 @@ export default function BookingPage() {
           <div className="flex items-center gap-4">
             {[
               { id: 1, label: 'التفاصيل' },
-              { id: 2, label: 'الدفع الآمن' },
-              { id: 3, label: 'تأكيد الحجز' }
+              { id: 2, label: 'مراجعة الطلب' },
+              { id: 3, label: 'تم الإرسال' }
             ].map((s, idx) => (
               <div key={s.id} className="flex items-center">
                 <div className={`flex flex-col items-center gap-2 ${step >= s.id ? 'text-accent' : 'text-gray-600'}`}>
@@ -154,6 +167,7 @@ export default function BookingPage() {
                         <div className="relative">
                           <input
                             type="date"
+                            min={today}
                             value={startDate}
                             onChange={(e) => setStartDate(e.target.value)}
                             className="w-full pl-12 pr-4 py-4 bg-white/5 border border-glassBorder rounded-xl focus:border-accent outline-none transition-colors"
@@ -166,6 +180,7 @@ export default function BookingPage() {
                         <div className="relative">
                           <input
                             type="date"
+                            min={startDate || today}
                             value={endDate}
                             onChange={(e) => setEndDate(e.target.value)}
                             className="w-full pl-12 pr-4 py-4 bg-white/5 border border-glassBorder rounded-xl focus:border-accent outline-none transition-colors"
@@ -200,7 +215,7 @@ export default function BookingPage() {
                       onClick={handleNextStep}
                       className="w-full py-5 bg-gradient-gold text-secondary font-bold rounded-2xl hover:shadow-[0_0_20px_rgba(212,175,55,0.4)] transition-all flex items-center justify-center gap-2 group"
                     >
-                      <span>المتابعة للدفع الآمن</span>
+                      <span>المتابعة لمراجعة الطلب</span>
                       <ChevronRight size={20} className="group-hover:translate-x-1 transition-transform" />
                     </button>
                   </div>
@@ -216,35 +231,12 @@ export default function BookingPage() {
                   className="glass-panel p-8 border-accent/20"
                 >
                   <div className="flex justify-between items-center mb-8">
-                    <h2 className="text-3xl font-bold">بوابة الدفع المشفرة</h2>
-                    <div className="flex items-center gap-2 px-3 py-1 bg-green-500/10 border border-green-500/20 rounded-full text-green-400 text-[10px] font-bold uppercase">
-                      <ShieldCheck size={12} />
-                      تشفير SSL نشط
-                    </div>
+                    <h2 className="text-3xl font-bold">مراجعة طلب الحجز</h2>
                   </div>
 
                   <form onSubmit={handleSubmit} className="space-y-8">
-                    <div className="relative w-full bg-gradient-to-br from-gray-800 to-black rounded-3xl p-8 overflow-hidden shadow-2xl border border-white/10">
-                       <div className="absolute top-0 right-0 w-64 h-64 bg-accent/5 rounded-full blur-3xl -mr-32 -mt-32"></div>
-                       <div className="flex justify-between items-start mb-8">
-                          <div className="w-12 h-10 bg-gradient-to-r from-yellow-400 to-yellow-600 rounded-lg"></div>
-                          <Lock size={24} className="text-gray-600" />
-                       </div>
-                       <div className="space-y-4">
-                         <div className="text-sm text-gray-400">
-                           لن نقوم بجمع أو تخزين بيانات البطاقة داخل التطبيق. عند المتابعة سيتم تحويلك إلى بوابة دفع آمنة لإتمام العملية.
-                         </div>
-                         <div className="grid grid-cols-2 gap-4 text-sm">
-                           <div className="bg-white/5 border border-white/10 rounded-2xl p-4">
-                             <div className="text-gray-500 mb-2">المكان</div>
-                             <div className="font-bold">{place?.nameAr}</div>
-                           </div>
-                           <div className="bg-white/5 border border-white/10 rounded-2xl p-4">
-                             <div className="text-gray-500 mb-2">الإجمالي</div>
-                             <div className="font-bold text-accent">{calculateTotal().toLocaleString('ar-SA')} ل.س</div>
-                           </div>
-                         </div>
-                       </div>
+                    <div className="rounded-2xl border border-yellow-500/20 bg-yellow-500/5 p-6 text-sm leading-7 text-gray-300">
+                      سيتم إرسال طلبك إلى مقدم الخدمة لمراجعة التوفر وتحديد السعر النهائي. لا يتم تحصيل أي مبلغ الآن؛ بعد قبول الطلب سيظهر رمز Sham Cash الخاص بالمقدم لإرسال الحوالة يدوياً.
                     </div>
 
                     <div className="flex gap-4">
@@ -264,8 +256,7 @@ export default function BookingPage() {
                           <div className="w-5 h-5 border-2 border-secondary border-t-transparent rounded-full animate-spin"></div>
                         ) : (
                           <>
-                            <CreditCard size={20} />
-                            <span>المتابعة إلى بوابة الدفع الآمنة</span>
+                            <span>إرسال طلب الحجز</span>
                           </>
                         )}
                       </button>
@@ -285,21 +276,17 @@ export default function BookingPage() {
                   <div className="w-24 h-24 bg-green-500/20 border border-green-500/30 rounded-full flex items-center justify-center mx-auto mb-8 text-green-500">
                     <CheckCircle2 size={48} />
                   </div>
-                  <h2 className="text-4xl font-bold mb-4 font-cairo">تم تأكيد حجزك بنجاح!</h2>
-                  <p className="text-gray-400 mb-8 max-w-sm mx-auto">لقد تم إرسال تفاصيل الحجز ووصل الدفع إلى بريدك الإلكتروني. نتمنى لك رحلة ممتعة.</p>
+                  <h2 className="text-4xl font-bold mb-4 font-cairo">تم إرسال طلب الحجز</h2>
+                  <p className="text-gray-400 mb-8 max-w-sm mx-auto">الطلب بانتظار مراجعة مقدم الخدمة والسعر النهائي. لم يتم تأكيد الحجز أو تحصيل أي مبلغ.</p>
                   
                   <div className="bg-white/5 border border-glassBorder rounded-2xl p-6 mb-10 text-right space-y-3">
                      <div className="flex justify-between text-xs text-gray-500 uppercase font-bold tracking-widest">
                         <span>رقم المرجع</span>
-                        <span className="text-white">DMS-{Math.floor(Math.random()*90000) + 10000}</span>
+                        <span className="text-white">{bookingNumber}</span>
                      </div>
                      <div className="flex justify-between text-xs text-gray-500 uppercase font-bold tracking-widest">
                         <span>المكان</span>
                         <span className="text-white">{place?.nameAr}</span>
-                     </div>
-                     <div className="flex justify-between text-xs text-gray-500 uppercase font-bold tracking-widest">
-                        <span>إجمالي المبلغ</span>
-                        <span className="text-accent font-outfit font-bold">{calculateTotal().toLocaleString('ar-SA')} ل.س</span>
                      </div>
                   </div>
 
@@ -321,10 +308,6 @@ export default function BookingPage() {
                    <h3 className="text-xl font-bold mb-6 font-cairo">ملخص الحجز</h3>
                    <div className="space-y-4">
                       <div className="flex justify-between items-center text-sm">
-                         <span className="text-gray-500">سعر الدخول الأساسي</span>
-                         <span className="font-bold">{(place?.entryFee || 1000).toLocaleString('ar-SA')} ل.س</span>
-                      </div>
-                      <div className="flex justify-between items-center text-sm">
                          <span className="text-gray-500">عدد الضيوف</span>
                          <span className="font-bold">{guests}x</span>
                       </div>
@@ -337,34 +320,16 @@ export default function BookingPage() {
                         </div>
                       )}
                       <div className="pt-4 border-t border-glassBorder flex justify-between items-center">
-                         <span className="text-gray-300 font-bold">الإجمالي الكلي</span>
-                         <div className="text-right">
-                            <div className="text-2xl font-bold text-accent font-outfit">{calculateTotal().toLocaleString('ar-SA')}</div>
-                            <div className="text-[10px] text-gray-500 font-bold uppercase tracking-widest">ليرة سورية</div>
-                         </div>
+                         <span className="text-gray-300 font-bold">السعر النهائي</span>
+                         <span className="font-bold text-accent">بعد مراجعة مقدم الخدمة</span>
                       </div>
                    </div>
                 </div>
 
                 <div className="p-6 bg-white/5 border border-glassBorder rounded-2xl">
-                   <div className="flex items-center gap-3 mb-4">
-                      <ShieldCheck size={18} className="text-accent" />
-                      <h4 className="font-bold text-sm">ضمان الحجز</h4>
-                   </div>
-                   <p className="text-[10px] text-gray-500 leading-relaxed italic">
-                     "نحن نضمن لك مكاناً مخصصاً وأسعاراً ثابتة. الحجز يتم بشكل آمن ومشفر بنسبة 100%."
+                   <p className="text-sm leading-relaxed text-gray-400">
+                     الطلب ليس تأكيداً للحجز. لن تدفع حتى يوافق مقدم الخدمة ويحدد السعر؛ تتم الحوالة مباشرة عبر رمز Sham Cash الذي يقدمه.
                    </p>
-                </div>
-                
-                <div className="flex flex-col gap-4 text-center">
-                   <div className="flex justify-center gap-6 opacity-30 grayscale hover:grayscale-0 transition-all duration-500">
-                      <CreditCard size={32} />
-                      <DollarSign size={32} />
-                      <Lock size={32} />
-                   </div>
-                   <div className="text-[8px] text-gray-600 uppercase tracking-widest font-bold">
-                      PCI DSS COMPLIANT • SSL SECURED
-                   </div>
                 </div>
              </div>
           </div>

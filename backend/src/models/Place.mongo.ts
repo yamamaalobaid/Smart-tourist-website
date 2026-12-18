@@ -21,6 +21,16 @@ export interface IPlace extends Document {
   isActive: boolean;
   createdAt?: Date;
   updatedAt?: Date;
+  providerBusinessId?: mongoose.Types.ObjectId;
+  isProviderBusiness?: boolean;
+  serviceDetails?: Record<string, unknown>;
+  paymentQrImage?: string;
+  bookingEnabled?: boolean;
+  dataSource?: string;
+  dataSourceUrl?: string;
+  dataVerifiedAt?: Date;
+  dataVerificationStatus?: 'verified' | 'unverified';
+  isAdminManaged: boolean;
 }
 
 const PlaceSchema = new Schema<IPlace>({
@@ -42,6 +52,16 @@ const PlaceSchema = new Schema<IPlace>({
   totalReviews: { type: Number, default: 0 },
   featuredImage: String,
   isActive: { type: Boolean, default: true },
+  providerBusinessId: { type: Schema.Types.ObjectId, ref: 'Business', index: true },
+  isProviderBusiness: { type: Boolean, default: false },
+  serviceDetails: { type: Schema.Types.Mixed, default: {} },
+  paymentQrImage: String,
+  bookingEnabled: { type: Boolean },
+  dataSource: String,
+  dataSourceUrl: String,
+  dataVerifiedAt: Date,
+  dataVerificationStatus: { type: String, enum: ['verified', 'unverified'], default: 'unverified', index: true },
+  isAdminManaged: { type: Boolean, default: false, index: true },
 }, { timestamps: true });
 
 export default mongoose.model<IPlace>('Place', PlaceSchema);

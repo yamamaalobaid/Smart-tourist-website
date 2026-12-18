@@ -1,14 +1,41 @@
-import { useState, useEffect } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
+import {
+  Bell,
+  ChevronDown,
+  Clock3,
+  Compass,
+  ChefHat,
+  Car,
+  Heart,
+  Hotel,
+  LayoutGrid,
+  LogOut,
+  MapPin,
+  Menu,
+  Navigation,
+  Search,
+  User,
+  X,
+} from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import LanguageSwitcher, { useI18n } from '../services/i18n';
 import NotificationBell from './NotificationBell';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Menu, X, User, LogOut, ChevronDown, MapPin } from 'lucide-react';
+import ThemeSwitcher from './ThemeSwitcher';
+
+const serviceLinks = [
+  { to: '/emergency', key: 'emergency', icon: Navigation },
+  { to: '/shopping', key: 'shopping', icon: Compass },
+  { to: '/health', key: 'health', icon: Heart },
+  { to: '/analytics', key: 'analytics', icon: Compass },
+  { to: '/time-mirror', key: 'time_mirror', icon: Compass },
+  { to: '/currency', key: 'currency_converter', icon: Clock3 },
+];
 
 export default function Navbar() {
   const [isOpen, setIsOpen] = useState(false);
-  const [showTravelAssistant, setShowTravelAssistant] = useState(false);
+  const [sectionsOpen, setSectionsOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
@@ -16,233 +43,200 @@ export default function Navbar() {
   const { t } = useI18n();
 
   useEffect(() => {
-    const handleScroll = () => {
-      setScrolled(window.scrollY > 20);
-    };
+    const handleScroll = () => setScrolled(window.scrollY > 24);
     window.addEventListener('scroll', handleScroll);
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  const navLinks = [
-    { to: '/', label: t('home') },
-    { to: '/places', label: t('places') },
-    { to: '/explore', label: `🔍 ${t('explore')}` },
-  ];
+  useEffect(() => {
+    setIsOpen(false);
+    setSectionsOpen(false);
+  }, [location.pathname]);
 
-  if (user) {
-    navLinks.push({ to: '/favorites', label: `❤️ ${t('favorites')}` });
-    navLinks.push({ to: '/bookings', label: `📅 ${t('bookings')}` });
-    navLinks.push({ to: '/itineraries', label: `🗺️ ${t('itineraries')}` });
-    navLinks.push({ to: '/chat', label: `💬 الدردشة` });
-    if (user.role === 'admin') {
-      navLinks.push({ to: '/admin', label: `🛡️ لوحة الإدارة` });
-    }
-  }
+  const isActive = (path: string) => location.pathname === path;
+  const accountAction = () => {
+    logout();
+    navigate('/');
+  };
 
   return (
-    <motion.nav 
-      initial={{ y: -100 }}
-      animate={{ y: 0 }}
-      transition={{ duration: 0.5 }}
-      className={`fixed top-0 w-full z-50 transition-all duration-300 font-outfit ${scrolled ? 'bg-background/80 backdrop-blur-xl border-b border-glassBorder shadow-[0_4px_30px_rgba(0,0,0,0.5)] py-2' : 'bg-transparent py-4'}`}
+    <motion.nav
+      initial={{ y: -80, opacity: 0 }}
+      animate={{ y: 0, opacity: 1 }}
+      transition={{ duration: 0.45 }}
+      className={`fixed inset-x-0 top-0 z-50 px-3 pt-3 font-cairo transition-all duration-300 sm:px-5 ${
+        scrolled ? 'pt-2' : 'pt-3'
+      }`}
     >
-      <div className="max-w-7xl mx-auto px-4">
-        <div className="flex justify-between items-center">
-          {/* Logo */}
-          <Link to="/" className="flex items-center gap-3 group">
-            <div className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors ${scrolled ? 'bg-gradient-gold' : 'glass-panel border-glassBorder shadow-[0_0_15px_rgba(255,255,255,0.1)]'}`}>
-              <MapPin className={`w-6 h-6 ${scrolled ? 'text-secondary' : 'text-accent'}`} />
-            </div>
-            <span className="text-2xl font-bold font-cairo text-white group-hover:text-primary transition-colors hidden sm:block">
-              رحلتك معنا  
+      <div
+        className={`mx-auto max-w-7xl rounded-2xl border transition-all duration-300 ${
+          scrolled
+            ? 'theme-surface border-accent/20 shadow-[0_16px_48px_rgba(0,0,0,0.42)] backdrop-blur-2xl'
+            : 'theme-surface border-white/10 backdrop-blur-xl'
+        }`}
+      >
+        <div className="flex h-[68px] items-center justify-between gap-4 px-4 sm:px-6">
+          <Link to="/" className="group flex shrink-0 items-center gap-3" aria-label={t('back_home')}>
+            <span className="relative flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-gold text-secondary shadow-[0_0_24px_rgba(212,175,55,0.2)] transition duration-500 group-hover:rotate-6 group-hover:scale-110">
+              <MapPin size={21} strokeWidth={2.5} />
+              <span className="absolute -bottom-1 -left-1 h-2.5 w-2.5 rounded-full border-2 border-[#0b1118] bg-primary" />
+            </span>
+            <span className="hidden text-lg font-bold tracking-tight text-white transition-colors group-hover:text-accent sm:block">
+              {t('site_name')}
             </span>
           </Link>
 
-          {/* Desktop Navigation */}
-          <div className="hidden md:flex items-center gap-6">
-            {navLinks.map((link) => (
-              <Link 
-                key={link.to} 
-                to={link.to} 
-                className={`text-sm font-medium transition-colors font-cairo hover:text-accent ${location.pathname === link.to ? 'text-accent' : 'text-gray-300'}`}
+          <div className="hidden flex-1 items-center justify-center gap-1 lg:flex">
+            <Link to="/" className={`nav-item ${isActive('/') ? 'nav-item-active' : ''}`}>
+              {t('home')}
+            </Link>
+            <div className="relative">
+              <button
+                onClick={() => setSectionsOpen((open) => !open)}
+                className={`nav-item ${sectionsOpen || ['/places', '/explore', '/hotels'].includes(location.pathname) ? 'nav-item-active' : ''}`}
               >
-                {link.label}
-              </Link>
-            ))}
-            
-            {user && (
-              <div className="relative">
-                <button
-                  onClick={() => setShowTravelAssistant(!showTravelAssistant)}
-                  className="text-sm font-medium text-gray-300 hover:text-accent transition-colors flex items-center gap-1 font-cairo"
-                >
-                  🛡️ مساعد السفر
-                  <ChevronDown className={`w-4 h-4 transition-transform ${showTravelAssistant ? 'rotate-180' : ''}`} />
-                </button>
-                <AnimatePresence>
-                  {showTravelAssistant && (
-                    <motion.div 
-                      initial={{ opacity: 0, y: 10, scale: 0.95 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                      className="absolute top-full right-0 mt-4 w-48 glass-panel border border-glassBorder py-2 z-50 shadow-2xl"
-                    >
+                <LayoutGrid size={16} /> {t('explore')} <ChevronDown size={15} className={`transition-transform ${sectionsOpen ? 'rotate-180' : ''}`} />
+              </button>
+              <AnimatePresence>
+                {sectionsOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 8, scale: 0.97 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 8, scale: 0.97 }}
+                    className="absolute right-1/2 top-full mt-3 w-[390px] translate-x-1/2 rounded-3xl border border-accent/20 bg-[#0e1b28] p-4 shadow-2xl"
+                  >
+                    <div className="mb-3 flex items-center justify-between border-b border-white/10 px-2 pb-3">
+                      <div><p className="font-bold text-white">{t('explore_damascus')}</p><p className="mt-1 text-[11px] text-gray-500">{t('smart_travel_description')}</p></div>
+                      <Compass size={22} className="text-accent" />
+                    </div>
+                    <div className="grid grid-cols-2 gap-1">
                       {[
-                        { to: '/emergency', label: '🚨 الطوارئ' },
-                        { to: '/shopping', label: '🛍️ التسوق' },
-                        { to: '/transport', label: '🚗 النقل' },
-                        { to: '/health', label: '🏥 الصحة' },
-                        { to: '/luggage', label: '🧳 الأمتعة' },
-                        { to: '/analytics', label: '📊 التحليلات' },
-                        { to: '/time-mirror', label: '🕰️ مرآة الزمن' }
-                      ].map((subLink) => (
-                        <Link 
-                          key={subLink.to}
-                          to={subLink.to} 
-                          className="block px-4 py-2 text-sm text-gray-300 hover:text-accent hover:bg-glass transition-colors font-cairo"
-                        >
-                          {subLink.label}
-                        </Link>
-                      ))}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-            )}
-            <div className="pl-4 border-l border-glassBorder ml-2 flex items-center gap-3">
-              {user && <NotificationBell />}
-              <LanguageSwitcher />
+                        ['/hotels', t('hotel_search'), Hotel],
+                        ['/restaurants', t('restaurants'), ChefHat],
+                        ['/places', t('places'), Search],
+                        ['/explore', t('explore'), Compass],
+                        ['/time-mirror', t('time_mirror'), Clock3],
+                        ['/services', t('services'), Car],
+                      ].map(([to, label, Icon]: any) => <Link key={to} to={to} className={`flex items-center gap-2 rounded-2xl px-3 py-3 text-sm transition hover:bg-white/10 hover:text-accent ${isActive(to) ? 'bg-accent/10 text-accent' : 'text-gray-300'}`}><Icon size={16} /> {label}</Link>)}
+                    </div>
+                    <div className="mt-3 grid grid-cols-4 gap-1 border-t border-white/10 pt-3">
+                      {serviceLinks.slice(1, 5).map(({ to, key, icon: Icon }) => <Link key={to} to={to} className="rounded-xl px-2 py-2 text-center text-[11px] text-gray-400 transition hover:bg-white/10 hover:text-accent"><Icon size={15} className="mx-auto mb-1" />{t(key)}</Link>)}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
+
+            {user && (
+              <>
+                {user.role === 'business_owner' && <Link to="/provider" className={`nav-item ${isActive('/provider') ? 'nav-item-active' : ''}`}>لوحة النشاط</Link>}
+                {user.role !== 'business_owner' && (
+                  <Link to="/favorites" className={`nav-item ${isActive('/favorites') ? 'nav-item-active' : ''}`}>
+                    <Heart size={15} /> {t('favorites')}
+                  </Link>
+                )}
+              </>
+            )}
+            <Link to="/itineraries" className={`nav-item ${isActive('/itineraries') ? 'nav-item-active' : ''}`}>
+              <Navigation size={15} /> {t('my_trip')}
+            </Link>
+            <Link to="/time-mirror" className={`nav-item ${isActive('/time-mirror') ? 'nav-item-active' : ''}`}>
+              <Clock3 size={15} /> {t('time_mirror')}
+            </Link>
           </div>
 
-          {/* Auth Buttons */}
-          <div className="hidden lg:flex items-center gap-4 border-r border-glassBorder pr-6">
+          <div className="hidden items-center gap-2 lg:flex">
             {user ? (
-              <div className="flex items-center gap-4">
-                <span className="text-gray-300 font-medium font-cairo pr-4">أهلاً, {user.firstName}</span>
+              <>
+                <NotificationBell />
                 <Link
                   to="/profile"
-                  className="w-10 h-10 rounded-full bg-surface border border-glassBorder flex items-center justify-center text-gray-300 hover:text-accent hover:border-accent transition-all"
-                  title="حسابي"
+                  className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-gray-200 transition hover:border-accent/50 hover:text-accent"
                 >
-                  <User className="w-5 h-5" />
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent/15 text-accent">
+                    <User size={16} />
+                  </span>
+                  <span className="max-w-[90px] truncate">{user.firstName || t('my_account')}</span>
                 </Link>
-                <button
-                  onClick={() => {
-                    logout();
-                    navigate('/');
-                  }}
-                  className="w-10 h-10 rounded-full bg-red-500/10 border border-red-500/20 flex items-center justify-center text-red-400 hover:bg-red-500/20 transition-all"
-                  title="تسجيل خروج"
-                >
-                  <LogOut className="w-5 h-5" />
+                <button onClick={accountAction} className="icon-action text-red-300 hover:bg-red-500/10" title={t('logout')}>
+                  <LogOut size={17} />
                 </button>
-              </div>
+              </>
             ) : (
               <>
-                <Link to="/login" className="text-gray-300 hover:text-accent font-medium font-cairo transition-colors">
+                <Link to="/login" className="rounded-xl px-3 py-2 text-sm text-gray-300 transition hover:text-accent">
                   {t('login')}
                 </Link>
-                <Link
-                  to="/register"
-                  className="px-6 py-2.5 bg-gradient-gold text-secondary font-bold font-cairo rounded-full hover:shadow-[0_0_15px_rgba(212,175,55,0.4)] transition-all transform hover:-translate-y-0.5"
-                >
+                <Link to="/register" className="rounded-xl bg-gradient-gold px-4 py-2.5 text-sm font-bold text-secondary shadow-[0_0_18px_rgba(212,175,55,0.16)] transition hover:-translate-y-0.5">
                   {t('register')}
                 </Link>
               </>
             )}
+            <div className="mr-1 border-r border-white/10 pr-2">
+              <ThemeSwitcher />
+            </div>
+            <div className="mr-1 border-r border-white/10 pr-2">
+              <LanguageSwitcher />
+            </div>
           </div>
 
-          {/* Mobile Menu Button  */}
-          <div className="lg:hidden flex items-center gap-4">
+          <div className="flex items-center gap-2 lg:hidden">
+            <ThemeSwitcher />
             <LanguageSwitcher />
-            <button
-              onClick={() => setIsOpen(!isOpen)}
-              className="text-gray-300 hover:text-accent p-2"
-            >
-              {isOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+            <button onClick={() => setIsOpen((open) => !open)} className="icon-action" aria-label={t('open_menu')}>
+              {isOpen ? <X size={21} /> : <Menu size={21} />}
             </button>
           </div>
         </div>
-      </div>
 
-      {/* Mobile Navigation */}
-      <AnimatePresence>
-        {isOpen && (
-          <motion.div 
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            className="lg:hidden absolute top-full left-0 w-full bg-background/95 backdrop-blur-2xl border-b border-glassBorder overflow-hidden"
-          >
-            <div className="px-4 pt-2 pb-6 space-y-1">
-              {navLinks.map((link) => (
-                <Link 
-                  key={link.to}
-                  to={link.to} 
-                  className="block px-4 py-3 text-base text-gray-300 hover:text-accent hover:bg-glass rounded-lg font-cairo"
-                >
-                  {link.label}
-                </Link>
-              ))}
-
-              {user && (
-                <div className="border-t border-glassBorder mt-4 pt-4">
-                  <div className="px-4 text-xs font-semibold text-gray-500 mb-2 font-cairo">🛡️ مساعد السفر</div>
-                  {[
-                    { to: '/emergency', label: '🚨 الطوارئ' },
-                    { to: '/shopping', label: '🛍️ التسوق' },
-                    { to: '/transport', label: '🚗 النقل' },
-                    { to: '/health', label: '🏥 الصحة' },
-                    { to: '/luggage', label: '🧳 الأمتعة' },
-                    { to: '/analytics', label: '📊 التحليلات' },
-                    { to: '/time-mirror', label: '🕰️ مرآة الزمن' }
-                  ].map((subLink) => (
-                    <Link 
-                      key={subLink.to}
-                      to={subLink.to} 
-                      className="block px-8 py-2 text-sm text-gray-300 hover:text-accent hover:bg-glass rounded-lg font-cairo"
-                    >
-                      {subLink.label}
-                    </Link>
-                  ))}
+        <AnimatePresence>
+          {isOpen && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              className="overflow-hidden border-t border-white/10 lg:hidden"
+            >
+              <div className="space-y-1 px-3 py-3">
+                <Link to="/" className={`mobile-nav-item ${isActive('/') ? 'mobile-nav-item-active' : ''}`}>{t('home')}</Link>
+                <div className="mt-2 rounded-2xl border border-white/10 bg-white/[0.03] p-2">
+                  <p className="px-3 py-2 text-xs font-bold text-gray-500">اكتشف دمشق</p>
+                  <div className="grid grid-cols-2 gap-1">
+                    <Link to="/hotels" className={`mobile-nav-item ${isActive('/hotels') ? 'mobile-nav-item-active' : ''}`}><Hotel size={17} /> الفنادق</Link>
+                    <Link to="/restaurants" className={`mobile-nav-item ${isActive('/restaurants') ? 'mobile-nav-item-active' : ''}`}><ChefHat size={17} /> المطاعم</Link>
+                    <Link to="/services" className={`mobile-nav-item ${isActive('/services') ? 'mobile-nav-item-active' : ''}`}><Car size={17} /> خدمات الرحلة</Link>
+                    <Link to="/places" className={`mobile-nav-item ${isActive('/places') ? 'mobile-nav-item-active' : ''}`}><Search size={17} /> الأماكن</Link>
+                    <Link to="/explore" className={`mobile-nav-item ${isActive('/explore') ? 'mobile-nav-item-active' : ''}`}><Compass size={17} /> الاستكشاف</Link>
+                  </div>
                 </div>
-              )}
-              
-              <div className="border-t border-glassBorder mt-4 pt-4 px-4 space-y-3">
-              {user ? (
-                <>
-                  <Link to="/profile" className="flex items-center gap-3 px-4 py-3 text-gray-300 hover:text-accent hover:bg-glass font-cairo rounded-lg">
-                    <User className="w-5 h-5"/> {t('profile')}
-                  </Link>
-                  <button
-                    onClick={() => {
-                      logout();
-                      navigate('/');
-                    }}
-                    className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-red-500/10 text-red-500 rounded-lg hover:bg-red-500/20 font-cairo"
-                  >
-                    <LogOut className="w-5 h-5"/> تسجيل خروج
-                  </button>
-                </>
-              ) : (
-                <div className="flex flex-col gap-3">
-                  <Link to="/login" className="block text-center py-3 text-gray-300 hover:text-accent hover:bg-glass border border-glassBorder font-cairo rounded-lg">
-                    {t('login')}
-                  </Link>
-                  <Link
-                    to="/register"
-                    className="block text-center py-3 bg-gradient-gold text-secondary font-bold font-cairo rounded-lg"
-                  >
-                    {t('register')}
-                  </Link>
-                </div>
-              )}
+                <Link to="/itineraries" className={`mobile-nav-item ${isActive('/itineraries') ? 'mobile-nav-item-active' : ''}`}><Navigation size={17} /> {t('my_trip')}</Link>
+                <Link to="/time-mirror" className={`mobile-nav-item ${isActive('/time-mirror') ? 'mobile-nav-item-active' : ''}`}><Clock3 size={17} /> {t('time_mirror')}</Link>
+                {user && (
+                  <>
+                    {user.role !== 'business_owner' && (
+                      <Link to="/favorites" className={`mobile-nav-item ${isActive('/favorites') ? 'mobile-nav-item-active' : ''}`}><Heart size={17} /> {t('favorites')}</Link>
+                    )}
+                    <div className="mt-3 border-t border-white/10 pt-3">
+                      <p className="px-3 pb-2 text-xs font-semibold text-gray-500">{t('additional_services')}</p>
+                      <div className="grid grid-cols-2 gap-1">
+                        {serviceLinks.slice(1).map(({ to, key }) => <Link key={to} to={to} className="rounded-xl px-3 py-2 text-sm text-gray-400 transition hover:bg-white/5 hover:text-accent">{t(key)}</Link>)}
+                      </div>
+                    </div>
+                    <Link to="/profile" className="mobile-nav-item mt-3 border-t border-white/10 pt-4"><User size={17} /> {t('my_profile')}</Link>
+                    <button onClick={accountAction} className="mobile-nav-item w-full text-red-300"><LogOut size={17} /> {t('logout')}</button>
+                  </>
+                )}
+                {!user && (
+                  <div className="grid grid-cols-2 gap-2 border-t border-white/10 pt-3">
+                    <Link to="/login" className="rounded-xl border border-white/10 px-3 py-3 text-center text-sm text-gray-300">{t('login')}</Link>
+                    <Link to="/register" className="rounded-xl bg-gradient-gold px-3 py-3 text-center text-sm font-bold text-secondary">{t('register')}</Link>
+                  </div>
+                )}
               </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
     </motion.nav>
   );
 }

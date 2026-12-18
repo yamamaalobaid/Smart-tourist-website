@@ -13,6 +13,11 @@ import Notification from './Notification.mongo';
 import Itinerary from './Itinerary.mongo';
 import ItineraryDay from './ItineraryDay.mongo';
 import ItineraryItem from './ItineraryItem.mongo';
+import Business from './Business.mongo';
+import AnalyticsEvent from './AnalyticsEvent.mongo';
+import MedicationSchedule from './MedicationSchedule.mongo';
+import ServiceRequest from './ServiceRequest.mongo';
+import ReferenceData from './ReferenceData.mongo';
 
 export {
   User,
@@ -29,4 +34,9 @@ export {
   Itinerary,
   ItineraryDay,
   ItineraryItem,
+  Business,
+  AnalyticsEvent,
+  MedicationSchedule,
+  ServiceRequest,
+  ReferenceData,
 };

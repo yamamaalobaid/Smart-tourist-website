@@ -64,11 +64,11 @@ export default function Analytics() {
             <div className="space-y-4">
               <div className="flex justify-between items-center p-4 bg-gray-50 rounded-lg">
                 <span className="font-medium text-gray-700">المصروفات</span>
-                <span className="font-bold text-primary">{report.expenses} ريال</span>
+                <span className="font-bold text-primary">{report.expenses} ل.س</span>
               </div>
 
               <div className="flex justify-between items-center p-4 bg-gray-50 rounded-lg">
-                <span className="font-medium text-gray-700">الأماكن المزورة</span>
+                <span className="font-medium text-gray-700">الأماكن المكتملة الزيارة</span>
                 <span className="font-bold text-primary">{report.placesVisited}</span>
               </div>
 

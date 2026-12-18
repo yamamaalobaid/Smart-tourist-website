@@ -1,295 +1,373 @@
-import { useEffect, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import {
+  ArrowUpLeft,
+  Bot,
+  CalendarDays,
+  ChevronLeft,
+  Compass,
+  Heart,
+  MapPin,
+  Search,
+  ShieldCheck,
+  Star,
+  Store,
+} from 'lucide-react';
 import Navbar from '../components/Navbar';
 import { placeService, Place } from '../services/places';
-import Loading from '../components/Loading';
 import { useAuthStore } from '../store/authStore';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Compass, MapPin, Users, Calendar, Heart, Search, ChevronRight } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useI18n } from '../services/i18n';
+
+const categoryLabel = (category: string, language: string) => {
+  const labels: Record<string, [string, string]> = {
+    historic: ['تاريخي', 'Historic'],
+    mosque: ['ديني', 'Religious'],
+    church: ['ديني', 'Religious'],
+    museum: ['متحف', 'Museum'],
+    market: ['سوق', 'Market'],
+    restaurant: ['مطعم', 'Restaurant'],
+    cafe: ['مقهى', 'Cafe'],
+    park: ['طبيعة', 'Nature'],
+    hotel: ['فندق', 'Hotel'],
+    theater: ['ثقافة', 'Culture'],
+  };
+  const label = labels[category] || ['وجهة', 'Destination'];
+  return language === 'ar' ? label[0] : label[1];
+};
 
 export default function Home() {
-  const [featuredPlaces, setFeaturedPlaces] = useState<Place[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState('');
+  const { t, language } = useI18n();
   const { user } = useAuthStore();
-  const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
   const navigate = useNavigate();
+  const [places, setPlaces] = useState<Place[]>([]);
+  const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
+  const [searchQuery, setSearchQuery] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [favoriteError, setFavoriteError] = useState('');
 
   useEffect(() => {
-    const fetchPlaces = async () => {
-      try {
-        const places = await placeService.getPlaces({ limit: 6 });
-        setFeaturedPlaces((places as Place[]) || []);
-      } catch (error) {
-        console.error('Failed to fetch places:', error);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchPlaces();
-  }, []);
+    let active = true;
+    placeService.getPlaces({ limit: 100, sortBy: 'newest' })
+      .then((results) => {
+        if (active) {
+          const visible = results
+            .filter((place) => !place.isProviderBusiness)
+            .sort((a, b) => {
+              const aImage = Boolean(a.featuredImage || a.images?.length);
+              const bImage = Boolean(b.featuredImage || b.images?.length);
+              if (aImage !== bImage) return aImage ? -1 : 1;
+              if (a.category !== 'hotel' && b.category === 'hotel') return -1;
+              if (a.category === 'hotel' && b.category !== 'hotel') return 1;
+              return (b.averageRating || 0) - (a.averageRating || 0);
+            });
+          setPlaces(visible);
+        }
+      })
+      .catch(() => {
+        if (active) setError(t('home_load_error'));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, [t]);
 
   useEffect(() => {
-    const fetchFavs = async () => {
-      if (!user) {
-        setFavoriteIds(new Set());
-        return;
-      }
-      try {
-        const favs = await placeService.getFavorites();
-        const ids = new Set<string>();
-        (favs || []).forEach((f: any) => {
-          if (f.placeId) ids.add(String(f.placeId));
-          else if (f.place?._id) ids.add(String(f.place._id));
-          else if (f.place?.id) ids.add(String(f.place.id));
-          else if (f._id) ids.add(String(f._id));
-          else if (f.id) ids.add(String(f.id));
-        });
-        setFavoriteIds(ids);
-      } catch (err) {
-        console.warn('Failed to load favorites', err);
-      }
-    };
+    let active = true;
+    if (!user) {
+      setFavoriteIds(new Set());
+      return () => { active = false; };
+    }
+    placeService.getFavorites()
+      .then((favorites) => {
+        if (!active) return;
+        const ids = (favorites || []).map((favorite: any) =>
+          String(favorite.placeId || favorite.place?._id || favorite.place?.id || favorite._id || favorite.id || ''),
+        ).filter(Boolean);
+        setFavoriteIds(new Set(ids));
+      })
+      .catch(() => {
+        if (active) setFavoriteError(t('favorites_load_error'));
+      });
+    return () => { active = false; };
+  }, [user, t]);
 
-    fetchFavs();
-  }, [user]);
+  const featuredPlaces = useMemo(() => places.slice(0, 6), [places]);
+  const heroImage = featuredPlaces.find((place) => place.featuredImage)?.featuredImage;
 
-  const toggleFavorite = async (placeId: string, e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleSearch = (event: FormEvent) => {
+    event.preventDefault();
+    const query = searchQuery.trim();
+    navigate(query ? `/places?search=${encodeURIComponent(query)}` : '/places');
+  };
+
+  const toggleFavorite = async (placeId: string) => {
+    setFavoriteError('');
+    if (!user) {
+      navigate('/login');
+      return;
+    }
     try {
       if (favoriteIds.has(placeId)) {
         await placeService.removeFavorite(placeId);
-        const next = new Set(favoriteIds);
-        next.delete(placeId);
-        setFavoriteIds(next);
+        setFavoriteIds((current) => {
+          const next = new Set(current);
+          next.delete(placeId);
+          return next;
+        });
       } else {
         await placeService.addFavorite(placeId);
-        const next = new Set(favoriteIds);
-        next.add(placeId);
-        setFavoriteIds(next);
+        setFavoriteIds((current) => new Set(current).add(placeId));
       }
-    } catch (err) {
-      console.error('Failed to toggle favorite', err);
+    } catch {
+      setFavoriteError(t('favorite_update_error'));
     }
   };
 
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    if(searchQuery.trim()) {
-      navigate(`/places?search=${encodeURIComponent(searchQuery)}`);
-    }
-  };
-
-  if (loading) return <Loading />;
+  const serviceCards = [
+    { to: '/chat', icon: Bot, title: t('home_ai_title'), description: t('home_ai_description'), tone: 'teal' },
+    { to: '/itineraries', icon: CalendarDays, title: t('home_plan_title'), description: t('home_plan_description'), tone: 'gold' },
+    { to: '/shopping', icon: Store, title: t('home_shop_title'), description: t('home_shop_description'), tone: 'rose' },
+    { to: '/emergency', icon: ShieldCheck, title: t('home_safety_title'), description: t('home_safety_description'), tone: 'blue' },
+  ];
 
   return (
-    <div className="min-h-screen bg-background text-gray-100 overflow-hidden font-outfit">
+    <div className="min-h-screen overflow-hidden bg-background font-cairo text-white">
       <Navbar />
-      
-      {/* Hero Section */}
-      <section className="relative min-h-[90vh] flex items-center pt-20 overflow-hidden text-center">
-        {/* Animated Background Gradients & Orbs */}
-        <div className="absolute inset-x-0 top-[-10%] h-[700px] bg-gradient-to-b from-primaryDark/30 to-transparent blur-3xl opacity-50 pointer-events-none" />
-        <div className="absolute -left-[20%] top-[20%] w-96 h-96 bg-accent/20 rounded-full blur-[100px] pointer-events-none mix-blend-screen animate-float" />
-        <div className="absolute -right-[20%] top-[40%] w-96 h-96 bg-primary/20 rounded-full blur-[100px] pointer-events-none mix-blend-screen animate-float" style={{ animationDelay: '2s' }} />
 
-        <div className="max-w-7xl mx-auto px-4 z-10 w-full">
-          <motion.div 
-            initial={{ opacity: 0, y: 30 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.8, ease: "easeOut" }}
-            className="flex flex-col items-center"
-          >
-            <h1 className="text-6xl md:text-8xl font-bold mb-6 font-cairo text-gradient py-2">
-              اكتشف سحر دمشق
-            </h1>
-            <p className="text-xl md:text-2xl mb-12 max-w-2xl text-gray-300 font-light leading-relaxed">
-              بين عبق الماضي وروعة الحاضر، دمشق تفتح أبوابها لتروي لك أجمل الحكايات. 
-            </p>
-            
-            {/* Search Bar */}
-            <motion.form 
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              transition={{ delay: 0.3, duration: 0.5 }}
-              onSubmit={handleSearch}
-              className="w-full max-w-2xl glass-panel p-2 flex items-center gap-2 rounded-full overflow-hidden"
-            >
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="ابحث عن أماكن، معالم، مطاعم..."
-                className="flex-1 bg-transparent px-6 py-4 text-white focus:outline-none placeholder-gray-400 font-cairo text-lg"
-              />
-              <button 
-                type="submit"
-                className="px-8 py-4 bg-gradient-gold text-secondary font-bold rounded-full hover:shadow-[0_0_20px_rgba(212,175,55,0.4)] transition-all flex items-center gap-2 group"
-              >
-                <span>بحث</span>
-                <Search className="w-5 h-5 group-hover:scale-110 transition-transform" />
-              </button>
-            </motion.form>
-          </motion.div>
-        </div>
-      </section>
-
-      {/* Features Section */}
-      <section className="py-24 relative z-10 border-t border-glassBorder bg-surface/50">
-        <div className="max-w-7xl mx-auto px-4">
-          <motion.h2 
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            className="text-4xl font-bold text-center text-gradient mb-16 font-cairo"
-          >
-            لماذا نحن خيارك الأفضل؟
-          </motion.h2>
-          
-          <div className="grid md:grid-cols-3 gap-8">
-            {[
-              { icon: <Compass className="w-8 h-8"/>, title: 'تجارب فريدة', desc: 'اكتشف دمشق من منظور مختلف واستكشف أسرارها المخفية.' },
-              { icon: <Users className="w-8 h-8"/>, title: 'مجتمع نابض', desc: 'شارك لحظاتك وتجاربك مع آلاف الزوار والمسافرين الشغوفين.' },
-              { icon: <Calendar className="w-8 h-8"/>, title: 'تخطيط ذكي', desc: 'نظم جولتك وحجوزاتك بكل يسر وسهولة لتجربة سياحية متكاملة.' },
-            ].map((item, i) => (
-              <motion.div 
-                key={i} 
-                initial={{ opacity: 0, y: 30 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ delay: i * 0.2 }}
-                className="glass-panel p-8 text-center interactive-hover group"
-              >
-                <div className="w-20 h-20 mx-auto mb-6 bg-gradient-gold text-secondary rounded-2xl flex items-center justify-center transform -rotate-6 group-hover:rotate-0 transition-all duration-300 shadow-[0_0_15px_rgba(212,175,55,0.3)]">
-                  {item.icon}
-                </div>
-                <h3 className="text-2xl font-bold text-primary mb-3 font-cairo">{item.title}</h3>
-                <p className="text-gray-400 font-light leading-relaxed">{item.desc}</p>
-              </motion.div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Featured Places */}
-      <section className="py-24 relative z-10">
-        <div className="max-w-7xl mx-auto px-4">
-          <div className="flex justify-between items-end mb-16 px-2">
+      <main>
+        <section className="relative isolate min-h-[680px] pt-28 sm:pt-32">
+          <div className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_75%_35%,rgba(47,183,170,0.12),transparent_38%),linear-gradient(180deg,rgba(8,16,24,0.2),var(--theme-bg))]" />
+          <div className="page-section grid min-h-[590px] items-center gap-12 pb-16 pt-8 lg:grid-cols-[1.05fr_.95fr] lg:gap-16">
             <motion.div
-              initial={{ opacity: 0, x: -20 }}
-              whileInView={{ opacity: 1, x: 0 }}
-              viewport={{ once: true }}
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.55 }}
+              className="relative z-10 text-center lg:text-start"
             >
-              <h2 className="text-4xl font-bold text-gradient font-cairo mb-3">أماكن مختارة</h2>
-              <p className="text-gray-400">نخبة من الوجهات الدمشقية التي تستحق الزيارة</p>
+              <span className="section-kicker">
+                <Compass size={15} />
+                {t('home_kicker')}
+              </span>
+              <h1 className="mx-auto max-w-3xl text-5xl font-black leading-[1.18] tracking-tight text-white sm:text-6xl lg:mx-0 lg:text-7xl">
+                {t('home_title')}
+                <span className="mt-2 block text-gradient">{t('home_title_accent')}</span>
+              </h1>
+              <p className="mx-auto mt-6 max-w-xl text-base leading-8 text-gray-400 sm:text-lg lg:mx-0">
+                {t('home_subtitle')}
+              </p>
+
+              <form onSubmit={handleSearch} className="glass-panel mx-auto mt-8 flex max-w-2xl items-center gap-2 rounded-2xl p-2 sm:rounded-full lg:mx-0">
+                <Search className="mr-3 shrink-0 text-accent" size={20} />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                  placeholder={t('search_places')}
+                  aria-label={t('search_places')}
+                  className="min-w-0 flex-1 bg-transparent px-1 py-3 text-white outline-none placeholder:text-gray-500"
+                />
+                <button type="submit" className="btn-primary shrink-0 rounded-xl px-5 sm:rounded-full sm:px-7">
+                  {t('search')}
+                  <Search size={17} />
+                </button>
+              </form>
+
+              <div className="mt-5 flex flex-wrap justify-center gap-2 lg:justify-start">
+                {[
+                  ['historic', t('historic_landmarks')],
+                  ['restaurant', t('authentic_restaurants')],
+                  ['', t('home_all_places')],
+                ].map(([category, label]) => (
+                  <Link
+                    key={label}
+                    to={category ? `/places?category=${category}` : '/places'}
+                    className="rounded-full border border-white/10 bg-white/[0.03] px-4 py-2 text-xs text-gray-400 transition hover:border-accent/40 hover:text-accent"
+                  >
+                    {label}
+                  </Link>
+                ))}
+              </div>
+
+              <div className="mt-10 flex flex-wrap justify-center gap-x-8 gap-y-3 text-sm text-gray-400 lg:justify-start">
+                <span className="flex items-center gap-2"><MapPin size={16} className="text-accent" />{t('home_damascus')}</span>
+                <span className="flex items-center gap-2"><Star size={16} className="fill-accent text-accent" />{t('home_curated')}</span>
+                <span className="flex items-center gap-2"><Heart size={16} className="text-accent" />{t('home_personal')}</span>
+              </div>
             </motion.div>
-            <motion.button 
-              initial={{ opacity: 0, x: 20 }}
-              whileInView={{ opacity: 1, x: 0 }}
-              viewport={{ once: true }}
-              onClick={() => navigate('/places')}
-              className="hidden md:flex items-center gap-2 text-primary hover:text-accent font-cairo group transition-colors"
+
+            <motion.div
+              initial={{ opacity: 0, scale: 0.97 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.7, delay: 0.12 }}
+              className="relative mx-auto w-full max-w-xl lg:mx-0"
             >
-              <span>عرض الكل</span>
-              <ChevronRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
-            </motion.button>
+              <div className="absolute -inset-5 rounded-[2rem] bg-accent/10 blur-3xl" />
+              <div className="relative h-[360px] overflow-hidden rounded-[1.75rem] border border-white/10 bg-surface shadow-[0_30px_90px_rgba(0,0,0,0.42)] sm:h-[480px]">
+                {heroImage ? (
+                  <img src={heroImage} alt={t('home_hero_image_alt')} className="h-full w-full object-cover" />
+                ) : (
+                  <div className="flex h-full items-center justify-center bg-[radial-gradient(ellipse_at_50%_35%,rgba(47,183,170,0.28),transparent_48%),linear-gradient(140deg,#172b36,#0c151e_65%,#1d211c)]">
+                    <MapPin className="h-20 w-20 text-accent/50" strokeWidth={1} />
+                  </div>
+                )}
+                <div className="absolute inset-0 bg-gradient-to-t from-[#07111b] via-[#07111b]/10 to-black/5" />
+                <div className="absolute inset-x-0 bottom-0 p-6 sm:p-8">
+                  <span className="rounded-full border border-white/20 bg-black/25 px-3 py-1.5 text-xs text-white/80 backdrop-blur-md">{t('home_hero_badge')}</span>
+                  <h2 className="mt-4 text-3xl font-bold text-white sm:text-4xl">{t('home_hero_heading')}</h2>
+                  <p className="mt-2 max-w-sm text-sm leading-7 text-white/70">{t('home_hero_caption')}</p>
+                  <Link to="/places" className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-accent hover:text-white">
+                    {t('home_explore_cta')} <ChevronLeft size={17} />
+                  </Link>
+                </div>
+                <div className="absolute right-5 top-5 flex items-center gap-2 rounded-full border border-white/15 bg-black/25 px-3 py-2 text-xs text-white/80 backdrop-blur-md">
+                  <span className="h-2 w-2 rounded-full bg-accent" />
+                  {t('home_city_label')}
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        </section>
+
+        <section className="page-section py-14 sm:py-20">
+          <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <span className="section-kicker">{t('home_destinations_kicker')}</span>
+              <h2 className="text-3xl font-bold sm:text-4xl">{t('home_destinations_title')}</h2>
+              <p className="mt-3 max-w-xl text-sm leading-7 text-gray-400">{t('home_destinations_description')}</p>
+            </div>
+            <Link to="/places" className="hidden items-center gap-2 rounded-xl border border-white/10 px-4 py-3 text-sm text-gray-300 transition hover:border-accent/40 hover:text-accent sm:inline-flex">
+              {t('home_view_all')} <ChevronLeft size={17} />
+            </Link>
           </div>
 
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
-            <AnimatePresence>
-              {featuredPlaces.map((place, i) => (
-                <motion.div 
-                  key={place.id} 
-                  initial={{ opacity: 0, y: 40 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true }}
-                  transition={{ delay: i * 0.1 }}
-                  whileHover={{ y: -8 }}
-                  onClick={() => navigate(`/places/${place._id}`)}
-                  className="glass-panel overflow-hidden border border-glassBorder hover:border-primary/50 group cursor-pointer"
-                >
-                  <div className="relative h-60 overflow-hidden">
-                    {place.featuredImage || place.images?.[0]?.imageUrl ? (
-                      <img 
-                        src={place.featuredImage || place.images?.[0]?.imageUrl} 
-                        alt={place.nameAr} 
-                        className="w-full h-full object-cover transform group-hover:scale-110 transition-transform duration-700" 
-                      />
-                    ) : (
-                      <div className="w-full h-full bg-surface flex items-center justify-center">
-                        <MapPin className="w-12 h-12 text-gray-500 opacity-50" />
+          {favoriteError && <p role="alert" className="mb-5 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-sm text-amber-200">{favoriteError}</p>}
+          {error && <p role="alert" className="rounded-2xl border border-red-500/20 bg-red-500/5 p-6 text-center text-sm text-red-200">{error}</p>}
+          {loading && (
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {[1, 2, 3].map((item) => <div key={item} className="h-[360px] animate-pulse rounded-3xl border border-white/5 bg-white/[0.035]" />)}
+            </div>
+          )}
+          {!loading && !error && featuredPlaces.length === 0 && (
+            <div className="rounded-3xl border border-white/10 bg-white/[0.025] px-6 py-14 text-center">
+              <MapPin className="mx-auto mb-4 text-accent" size={30} />
+              <p className="text-gray-300">{t('home_no_destinations')}</p>
+              <Link to="/places" className="mt-5 inline-flex text-sm font-bold text-accent">{t('home_browse_places')}</Link>
+            </div>
+          )}
+
+          {!loading && featuredPlaces.length > 0 && (
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {featuredPlaces.map((place, index) => {
+                const title = language === 'en' ? place.nameEn || place.nameAr : place.nameAr || place.nameEn;
+                const description = language === 'en' ? place.descriptionEn || place.descriptionAr : place.descriptionAr || place.descriptionEn;
+                const image = place.featuredImage || place.images?.[0]?.imageUrl;
+                return (
+                  <motion.article
+                    key={place._id}
+                    initial={{ opacity: 0, y: 16 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={{ once: true, amount: 0.15 }}
+                    transition={{ delay: index * 0.07, duration: 0.35 }}
+                    className="group overflow-hidden rounded-3xl border border-white/[0.09] bg-white/[0.025] transition duration-300 hover:-translate-y-1 hover:border-accent/35 hover:bg-white/[0.045]"
+                  >
+                    <Link to={`/places/${place._id}`} className="relative block h-56 overflow-hidden bg-surface">
+                      {image ? (
+                        <img src={image} alt={title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.04]" />
+                      ) : (
+                        <div className="flex h-full items-center justify-center bg-gradient-to-br from-surface to-background"><MapPin className="text-gray-600" size={34} /></div>
+                      )}
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
+                      <span className="absolute bottom-4 right-4 rounded-full border border-white/15 bg-black/35 px-3 py-1.5 text-xs text-white backdrop-blur">{categoryLabel(place.category, language)}</span>
+                      {place.totalReviews > 0 && (
+                        <span className="absolute left-4 top-4 flex items-center gap-1 rounded-full border border-white/15 bg-black/35 px-2.5 py-1.5 text-xs text-white backdrop-blur">
+                          <Star size={13} className="fill-accent text-accent" />
+                          {Number(place.averageRating || 0).toFixed(1)}
+                        </span>
+                      )}
+                    </Link>
+                    <div className="p-5">
+                      <div className="flex items-start justify-between gap-3">
+                        <Link to={`/places/${place._id}`} className="min-w-0">
+                          <h3 className="truncate text-xl font-bold text-white transition group-hover:text-accent">{title}</h3>
+                          {(place.addressAr || place.addressEn) && (
+                            <p className="mt-2 flex items-center gap-1.5 truncate text-xs text-gray-500"><MapPin size={13} />{language === 'en' ? place.addressEn || place.addressAr : place.addressAr || place.addressEn}</p>
+                          )}
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => void toggleFavorite(place._id)}
+                          aria-label={favoriteIds.has(place._id) ? t('home_remove_favorite') : t('add_favorite')}
+                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/10 text-gray-400 transition hover:border-red-400/40 hover:text-red-300"
+                        >
+                          <Heart size={17} className={favoriteIds.has(place._id) ? 'fill-red-400 text-red-400' : ''} />
+                        </button>
                       </div>
-                    )}
-                    
-                    {/* Overlay Gradient */}
-                    <div className="absolute inset-0 bg-gradient-to-t from-background/90 via-background/20 to-transparent opacity-60 group-hover:opacity-40 transition-opacity duration-300" />
-                    
-                    {user && (
-                      <button
-                        onClick={(e) => toggleFavorite(place._id, e)}
-                        className="absolute top-4 right-4 p-3 bg-black/40 backdrop-blur-sm rounded-full text-white hover:bg-black/60 transition-colors z-10"
-                      >
-                        <Heart 
-                          className={`w-5 h-5 transition-transform ${favoriteIds.has(place._id) ? 'fill-accent text-accent scale-110' : 'hover:scale-110'}`} 
-                        />
-                      </button>
-                    )}
-                  </div>
+                      <p className="mt-4 line-clamp-2 min-h-12 text-sm leading-6 text-gray-400">{description || t('no_description')}</p>
+                      <Link to={`/places/${place._id}`} className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-accent transition hover:text-white">
+                        {t('home_discover_place')} <ArrowUpLeft size={16} />
+                      </Link>
+                    </div>
+                  </motion.article>
+                );
+              })}
+            </div>
+          )}
+          <Link to="/places" className="btn-secondary mt-6 w-full sm:hidden">{t('home_view_all')} <ChevronLeft size={17} /></Link>
+        </section>
 
-                  <div className="p-6 relative">
-                    <div className="absolute -top-6 left-6 p-2 bg-gradient-gold text-secondary inline-flex rounded-lg shadow-lg">
-                      <MapPin className="w-5 h-5" />
-                    </div>
-                    <h3 className="text-2xl font-bold text-white mb-3 mt-2 font-cairo group-hover:text-primary transition-colors">{place.nameAr}</h3>
-                    <p className="text-gray-400 text-sm mb-6 line-clamp-2 leading-relaxed font-light">{place.descriptionAr}</p>
-                    
-                    <div className="flex justify-between items-center pt-4 border-t border-glassBorder">
-                      <span className="text-accent font-medium text-sm flex items-center gap-1">
-                        اكتشف المزيد <ChevronRight className="w-4 h-4" />
-                      </span>
-                    </div>
-                  </div>
-                </motion.div>
+        <section className="border-y border-white/[0.07] bg-white/[0.018] py-14 sm:py-20">
+          <div className="page-section">
+            <div className="mx-auto mb-9 max-w-2xl text-center">
+              <span className="section-kicker">{t('home_services_kicker')}</span>
+              <h2 className="text-3xl font-bold sm:text-4xl">{t('home_services_title')}</h2>
+              <p className="mt-3 text-sm leading-7 text-gray-400">{t('home_services_description')}</p>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {serviceCards.map(({ to, icon: Icon, title, description, tone }) => (
+                <Link key={to} to={to} className="group rounded-2xl border border-white/[0.08] bg-background/50 p-5 transition hover:-translate-y-1 hover:border-accent/35">
+                  <span className={`flex h-11 w-11 items-center justify-center rounded-xl ${tone === 'gold' ? 'bg-accent/10 text-accent' : tone === 'rose' ? 'bg-rose-400/10 text-rose-300' : tone === 'blue' ? 'bg-blue-400/10 text-blue-300' : 'bg-teal-400/10 text-teal-300'}`}>
+                    <Icon size={20} />
+                  </span>
+                  <h3 className="mt-5 font-bold text-white group-hover:text-accent">{title}</h3>
+                  <p className="mt-2 text-sm leading-6 text-gray-500">{description}</p>
+                  <span className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-gray-400 group-hover:text-accent">{t('home_learn_more')} <ChevronLeft size={14} /></span>
+                </Link>
               ))}
-            </AnimatePresence>
+            </div>
           </div>
-          <button 
-             onClick={() => navigate('/places')}
-             className="mt-8 mx-auto flex md:hidden items-center justify-center gap-2 w-full py-4 glass-panel text-primary font-cairo"
-          >
-             <span>عرض الكل</span>
-          </button>
-        </div>
-      </section>
+        </section>
 
-      {/* Footer */}
-      <footer className="border-t border-glassBorder bg-surface/30 pt-16 pb-8 relative z-10">
-        <div className="max-w-7xl mx-auto px-4">
-          <div className="grid md:grid-cols-3 gap-12 mb-12">
-            <div>
-              <h4 className="text-2xl font-bold text-primary mb-4 font-cairo">دليل دمشق</h4>
-              <p className="text-gray-400 leading-relaxed font-light">بوابتك الذكية والحديثة لاستكشاف جمال وأصالة دمشق، بتجربة سياحية استثنائية.</p>
+        <section className="page-section py-14 sm:py-20">
+          <div className="relative overflow-hidden rounded-[1.75rem] border border-accent/20 bg-[radial-gradient(ellipse_at_85%_50%,rgba(47,183,170,0.16),transparent_45%),linear-gradient(115deg,#101d28,#0c151e)] p-7 sm:p-10 lg:p-14">
+            <div className="relative z-10 flex flex-col items-start justify-between gap-8 md:flex-row md:items-center">
+              <div className="max-w-2xl">
+                <span className="section-kicker"><CalendarDays size={15} />{t('home_trip_kicker')}</span>
+                <h2 className="text-3xl font-bold leading-tight sm:text-4xl">{t('home_trip_title')}</h2>
+                <p className="mt-4 max-w-xl text-sm leading-7 text-gray-400 sm:text-base">{t('home_trip_description')}</p>
+              </div>
+              <Link to="/itineraries" className="btn-primary shrink-0">{t('home_trip_cta')} <ChevronLeft size={17} /></Link>
             </div>
-            <div>
-              <h4 className="text-xl font-bold text-white mb-4 font-cairo">روابط سريعة</h4>
-              <ul className="space-y-3 font-light text-gray-400">
-                <li><a href="#" className="hover:text-primary transition-colors">عن الموقع</a></li>
-                <li><a href="#" className="hover:text-primary transition-colors">الشروط والأحكام</a></li>
-                <li><a href="#" className="hover:text-primary transition-colors">سياسة الخصوصية</a></li>
-              </ul>
-            </div>
-            <div>
-              <h4 className="text-xl font-bold text-white mb-4 font-cairo">تواصل معنا</h4>
-              <ul className="space-y-3 font-light text-gray-400">
-                <li>Email: info@damascus-guide.sy</li>
-                <li>Phone: +963 11 123 4567</li>
-              </ul>
-            </div>
+            <Compass className="absolute -bottom-16 -left-8 h-56 w-56 text-white/[0.025]" strokeWidth={0.7} />
           </div>
-          <div className="text-center pt-8 border-t border-glassBorder text-gray-500 font-light text-sm">
-            <p>&copy; {new Date().getFullYear()} دليل سياحي دمشق - جميع الحقوق محفوظة</p>
+        </section>
+      </main>
+
+      <footer className="border-t border-white/[0.07] bg-black/10">
+        <div className="page-section flex flex-col gap-6 py-8 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <Link to="/" className="text-lg font-bold text-white">{t('site_name')}</Link>
+            <p className="mt-1 text-sm text-gray-500">{t('home_footer_tagline')}</p>
           </div>
+          <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-gray-400">
+            <Link to="/places" className="hover:text-accent">{t('places')}</Link>
+            <Link to="/chat" className="hover:text-accent">{t('assistant')}</Link>
+            <Link to="/currency" className="hover:text-accent">{t('currency_converter')}</Link>
+            <Link to="/emergency" className="hover:text-accent">{t('emergency')}</Link>
+          </div>
+          <p className="text-xs text-gray-600">© {new Date().getFullYear()} {t('site_name')}</p>
         </div>
       </footer>
     </div>
