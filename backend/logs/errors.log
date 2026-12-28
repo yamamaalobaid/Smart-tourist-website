@@ -1,0 +1,6 @@
+[2026-11-28T14:43:53.714Z] register - MongoServerError: E11000 duplicate key error collection: damascus_tour_guide_codex_test_full.users index: phone_1 dup key: { phone: null }
+    at InsertOneOperation.handleOk (C:\Users\yamom\damascus-tour-guide\backend\node_modules\mongodb\src\operations\insert.ts:79:13)
+    at tryOperation (C:\Users\yamom\damascus-tour-guide\backend\node_modules\mongodb\src\operations\execute_operation.ts:290:26)
+    at processTicksAndRejections (node:internal/process/task_queues:105:5)
+    at async executeOperation (C:\Users\yamom\damascus-tour-guide\backend\node_modules\mongodb\src\operations\execute_operation.ts:119:12)
+    at async Collection.insertOne (C:\Users\yamom\damascus-tour-guide\backend\node_modules\mongodb\src\collection.ts:294:12)

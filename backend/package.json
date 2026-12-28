@@ -1,8 +1,12 @@
 {
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "start": "ts-node src/app.ts",
-    "dev": "ts-node-dev --respawn --transpile-only src/app.ts",
+    "start": "ts-node --preferTsExts src/app.ts",
+    "dev": "ts-node-dev --prefer-ts-exts --respawn --transpile-only src/app.ts",
+    "sync-real-data": "ts-node --preferTsExts src/scripts/syncVerifiedDamascusData.ts",
+    "create-demo-providers": "ts-node --preferTsExts src/scripts/createDemoProviderAccounts.ts",
+    "sync-shop-directory": "ts-node --preferTsExts src/scripts/syncShopCatalogs.ts",
+    "seed-demo-shopping": "ts-node --preferTsExts src/scripts/seedDemoShopping.ts",
     "lint": "eslint src/**/*.ts",
     "lint:fix": "eslint src/**/*.ts --fix"
   },
@@ -16,6 +20,7 @@
     "mongoose": "^8.19.1",
     "morgan": "^1.10.1",
     "nodemailer": "^7.0.12",
+    "qrcode": "^1.5.4",
     "stripe": "^18.5.0"
   },
   "devDependencies": {
@@ -28,6 +33,7 @@
     "@types/node": "^25.0.3",
     "@types/node-fetch": "^2.6.13",
     "@types/nodemailer": "^7.0.4",
+    "@types/qrcode": "^1.5.6",
     "node-fetch": "^2.7.0",
     "nodemon": "^3.1.11",
     "ts-node": "^10.9.2",

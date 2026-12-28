@@ -36,6 +36,7 @@ export default function Chat() {
   const [newChatSubject, setNewChatSubject] = useState('');
   const [error, setError] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const acceptedChatIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!user) {
@@ -43,6 +44,8 @@ export default function Chat() {
       return;
     }
     fetchChats();
+    const interval = window.setInterval(fetchChats, 10000);
+    return () => window.clearInterval(interval);
   }, [user, navigate]);
 
   const fetchChats = async () => {
@@ -51,7 +54,20 @@ export default function Chat() {
       setError('');
       const response = await apiClient.get('/chat');
       const data = response.data?.data || response.data || [];
-      setChats(Array.isArray(data) ? data : []);
+      setChats(Array.isArray(data) ? data.map((chat: any) => ({
+        ...chat,
+        id: chat._id || chat.id,
+        status: chat.status === 'closed' || chat.status === 'resolved' ? 'closed' : 'open',
+        messages: [],
+      })) : []);
+      const accepted = Array.isArray(data)
+        ? data.find((chat: any) => Boolean(chat.agentId) && String(chat._id || chat.id) !== acceptedChatIdRef.current)
+        : null;
+      if (accepted) {
+        const acceptedId = String(accepted._id || accepted.id);
+        acceptedChatIdRef.current = acceptedId;
+        await openChat({ ...accepted, id: acceptedId });
+      }
     } catch (err: any) {
       console.error('Failed to fetch chats:', err);
       setError(err.response?.data?.message || 'فشل في جلب المحادثات');
@@ -76,6 +92,21 @@ export default function Chat() {
     } catch (err: any) {
       console.error('Failed to create chat:', err);
       setError(err.response?.data?.message || 'فشل في إنشاء المحادثة');
+    }
+  };
+
+  const openChat = async (chat: Chat) => {
+    try {
+      const response = await apiClient.get(`/chat/${chat.id}`);
+      const payload = response.data?.data || response.data;
+      setSelectedChat({
+        ...(payload.chat || chat),
+        id: payload.chat?._id || chat.id,
+        messages: payload.messages || [],
+        status: (payload.chat?.status === 'closed' || payload.chat?.status === 'resolved') ? 'closed' : 'open',
+      });
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'تعذر تحميل المحادثة');
     }
   };
 
@@ -142,15 +173,15 @@ export default function Chat() {
     <div className="min-h-screen flex flex-col bg-background font-outfit h-screen overflow-hidden">
       <Navbar />
 
-      <div className="flex-1 max-w-6xl w-full mx-auto p-4 pt-24 md:pt-32 pb-6 flex flex-col font-cairo">
+      <div className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-28 md:pt-32 pb-8 md:pb-10 flex flex-col font-cairo">
          
-         <div className="flex items-center gap-4 mb-6">
+         <div className="flex items-center gap-4 mb-8">
             <div className="p-3 bg-surface border border-glassBorder rounded-xl shadow-[0_0_15px_rgba(212,175,55,0.15)]">
                <MessageSquare className="w-8 h-8 text-accent" />
             </div>
             <div>
-               <h1 className="text-3xl font-bold text-white tracking-wide">الدعم والدردشة</h1>
-               <p className="text-sm font-light text-gray-400">تواصل مع فريق الدعم لحل مشاكلك</p>
+               <h1 className="text-4xl md:text-5xl font-bold text-white tracking-tight">الدعم والدردشة</h1>
+               <p className="mt-2 text-sm md:text-base font-light text-gray-400">تواصل مع فريق الدعم لحل مشاكلك بسرعة ووضوح.</p>
             </div>
          </div>
 
@@ -226,7 +257,7 @@ export default function Chat() {
                         {chats.map(chat => (
                            <button
                               key={chat.id}
-                              onClick={() => setSelectedChat(chat)}
+                              onClick={() => openChat(chat)}
                               className={`w-full flex items-center justify-between p-4 rounded-xl transition-all ${
                                  selectedChat?.id === chat.id 
                                  ? 'bg-gradient-gold text-secondary shadow-[0_0_15px_rgba(212,175,55,0.2)] border-transparent' 

@@ -1,5 +1,32 @@
 import { Request, Response } from 'express';
-import { Place, Review, Favorite, PlaceImage, User, Booking } from '../models';
+import { Place, Review, Favorite, PlaceImage, User, Booking, Business } from '../models';
+import { isTrustedPlaceImage } from '../seeders/seedPlaceGalleries';
+
+const isValidRating = (rating: unknown): boolean => {
+  if (typeof rating !== 'number' && typeof rating !== 'string') return false;
+  if (typeof rating === 'string' && rating.trim() === '') return false;
+
+  const value = Number(rating);
+  return Number.isFinite(value) && value >= 1 && value <= 5;
+};
+
+const recalculatePlaceRating = async (placeId: unknown) => {
+  const stats = await Review.aggregate([
+    { $match: { placeId: new (require('mongoose')).Types.ObjectId(String(placeId)) } },
+    {
+      $group: {
+        _id: '$placeId',
+        averageRating: { $avg: '$rating' },
+        totalReviews: { $sum: 1 },
+      },
+    },
+  ]);
+  const result = stats[0];
+  await Place.findByIdAndUpdate(placeId, {
+    averageRating: result ? Number(result.averageRating.toFixed(2)) : 0,
+    totalReviews: result ? result.totalReviews : 0,
+  });
+};
 
 // الحصول على جميع الأماكن مع التصفية والبحث
 export const getPlaces = async (req: Request, res: Response) => {
@@ -21,7 +48,20 @@ export const getPlaces = async (req: Request, res: Response) => {
     const limitNum = parseInt(limit as string, 10);
     const skip = (pageNum - 1) * limitNum;
 
-    const filter: any = { isActive: { $ne: false } };
+    const approvedBusinesses = await Business.find({ status: 'approved', isVerified: true }).select('_id').lean();
+    const filter: any = {
+      isActive: { $ne: false },
+      ...(process.env.NODE_ENV === 'production' ? { isDemoData: { $ne: true } } : {}),
+      $and: [{
+        $or: [
+          {
+            isProviderBusiness: { $ne: true },
+            $or: [{ dataVerificationStatus: 'verified' }, { isAdminManaged: true }],
+          },
+          { isProviderBusiness: true, providerBusinessId: { $in: approvedBusinesses.map((b: any) => b._id) } },
+        ],
+      }],
+    };
 
     if (category) {
       const categories = (category as string).split(',').map((x) => x.trim());
@@ -34,14 +74,14 @@ export const getPlaces = async (req: Request, res: Response) => {
 
     if (search) {
       const q = new RegExp(search as string, 'i');
-      filter.$or = [
+      filter.$and.push({ $or: [
         { nameAr: q },
         { nameEn: q },
         { descriptionAr: q },
         { descriptionEn: q },
         { addressAr: q },
         { addressEn: q },
-      ];
+      ] });
     }
 
     let sort: any = {};
@@ -68,9 +108,13 @@ export const getPlaces = async (req: Request, res: Response) => {
       .lean();
 
     const placeIds = places.map((place: any) => place._id);
-    const images = await PlaceImage.find({ placeId: { $in: placeIds }, isPrimary: true }).lean();
+    const images = (await PlaceImage.find({ placeId: { $in: placeIds } })
+      .sort({ isPrimary: -1, displayOrder: 1 })
+      .lean()).filter((image: any) => isTrustedPlaceImage(image.imageUrl));
     const imageMap = images.reduce((acc: any, img: any) => {
-      acc[img.placeId.toString()] = img;
+      const key = img.placeId.toString();
+      if (!acc[key]) acc[key] = [];
+      acc[key].push(img);
       return acc;
     }, {});
 
@@ -89,9 +133,9 @@ export const getPlaces = async (req: Request, res: Response) => {
     const placesWithDistance = places.map((place: any) => {
       const output: any = {
         ...place,
-        image: imageMap[place._id.toString()] || null,
-        featuredImage: place.featuredImage || imageMap[place._id.toString()]?.imageUrl || null,
-        images: imageMap[place._id.toString()] ? [imageMap[place._id.toString()]] : [],
+        image: imageMap[place._id.toString()]?.[0] || null,
+        featuredImage: place.featuredImage || imageMap[place._id.toString()]?.[0]?.imageUrl || null,
+        images: (imageMap[place._id.toString()] || []).slice(0, 6),
       };
 
       if (latitude && longitude && place.latitude != null && place.longitude != null) {
@@ -132,12 +176,27 @@ export const getPlaceById = async (req: Request, res: Response) => {
     const { id } = req.params;
     const userId = (req as any).user?.id;
 
-    const place = await Place.findById(id).lean();
+    const place = await Place.findOne({
+      _id: id,
+      isActive: { $ne: false },
+      ...(process.env.NODE_ENV === 'production' ? { isDemoData: { $ne: true } } : {}),
+      $or: [
+        {
+          isProviderBusiness: { $ne: true },
+          $or: [{ dataVerificationStatus: 'verified' }, { isAdminManaged: true }],
+        },
+        { providerBusinessId: { $in: (await Business.find({ status: 'approved', isVerified: true }).select('_id')).map((b: any) => b._id) } },
+      ],
+    }).lean();
     if (!place) {
       return res.status(404).json({ success: false, message: 'المكان غير موجود' });
     }
 
-    const images = await PlaceImage.find({ placeId: id }).lean();
+    const images = (await PlaceImage.find({
+      placeId: id,
+      $or: [{ moderationStatus: 'approved' }, { moderationStatus: { $exists: false } }],
+    }).sort({ isPrimary: -1, displayOrder: 1 }).lean())
+      .filter((image: any) => isTrustedPlaceImage(image.imageUrl));
     const reviews = await Review.find({ placeId: id }).sort({ createdAt: -1 }).limit(10).lean();
     const reviewStatsAgg = await Review.aggregate([
       { $match: { placeId: new (require('mongoose')).Types.ObjectId(id) } },
@@ -160,6 +219,8 @@ export const getPlaceById = async (req: Request, res: Response) => {
       _id: { $ne: id },
       category: place.category,
       isActive: true,
+      ...(process.env.NODE_ENV === 'production' ? { isDemoData: { $ne: true } } : {}),
+      $or: [{ dataVerificationStatus: 'verified' }, { isAdminManaged: true }],
     }).sort({ averageRating: -1 }).limit(4).lean();
 
     // isFavorite, userReview
@@ -187,6 +248,76 @@ export const getPlaceById = async (req: Request, res: Response) => {
     console.error('Get place by id error:', error);
     res.status(500).json({ success: false, message: 'حدث خطأ أثناء جلب تفاصيل المكان' });
   }
+};
+
+export const addPlaceImage = async (req: any, res: Response) => {
+  try {
+    const place = await Place.findOne({
+      _id: req.params.id,
+      isActive: { $ne: false },
+      $or: [
+        { isProviderBusiness: { $ne: true } },
+        { providerBusinessId: { $in: (await Business.find({ status: 'approved', isVerified: true }).select('_id')).map((b: any) => b._id) } },
+      ],
+    }).select('_id nameAr nameEn');
+    if (!place) return res.status(404).json({ success: false, message: 'المكان غير موجود' });
+
+    const { imageUrl, captionAr, captionEn } = req.body;
+    if (typeof imageUrl !== 'string' || !imageUrl.startsWith('data:image/')) {
+      return res.status(400).json({ success: false, message: 'يجب اختيار صورة صحيحة' });
+    }
+    if (imageUrl.length > 8 * 1024 * 1024) {
+      return res.status(400).json({ success: false, message: 'حجم الصورة كبير جداً، الحد الأقصى 6 ميغابايت' });
+    }
+
+    const imageCount = await PlaceImage.countDocuments({ placeId: place._id, uploadedBy: req.user.id });
+    if (imageCount >= 10) {
+      return res.status(400).json({ success: false, message: 'يمكنك إضافة 10 صور كحد أقصى لكل مكان' });
+    }
+
+    const image = await PlaceImage.create({
+      placeId: place._id,
+      imageUrl,
+      captionAr: typeof captionAr === 'string' ? captionAr.trim().slice(0, 160) : undefined,
+      captionEn: typeof captionEn === 'string' ? captionEn.trim().slice(0, 160) : undefined,
+      isPrimary: false,
+      displayOrder: (await PlaceImage.countDocuments({ placeId: place._id })) + 1,
+      uploadedBy: req.user.id,
+      moderationStatus: 'pending',
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: 'تم إرسال الصورة للمراجعة قبل نشرها في المعرض',
+      data: image,
+    });
+  } catch (error: any) {
+    console.error('Add place image error:', error);
+    return res.status(500).json({ success: false, message: 'تعذر رفع الصورة' });
+  }
+};
+
+export const listPlaceImagesForModeration = async (req: Request, res: Response) => {
+  const images = await PlaceImage.find({ moderationStatus: 'pending' })
+    .sort({ createdAt: 1 })
+    .populate('placeId', 'nameAr nameEn')
+    .populate('uploadedBy', 'firstName lastName email')
+    .lean();
+  res.json({ success: true, data: images });
+};
+
+export const moderatePlaceImage = async (req: Request, res: Response) => {
+  const { status } = req.body;
+  if (!['approved', 'rejected'].includes(status)) {
+    return res.status(400).json({ success: false, message: 'حالة المراجعة غير صالحة' });
+  }
+  const image = await PlaceImage.findByIdAndUpdate(
+    req.params.imageId,
+    { moderationStatus: status },
+    { new: true },
+  );
+  if (!image) return res.status(404).json({ success: false, message: 'الصورة غير موجودة' });
+  return res.json({ success: true, data: image });
 };
 
 export const createPlace = async (req: any, res: Response) => {
@@ -232,6 +363,8 @@ export const createPlace = async (req: any, res: Response) => {
       averageRating: 0,
       totalReviews: 0,
       isActive: true,
+      dataVerificationStatus: 'unverified',
+      bookingEnabled: false,
     });
 
     if (images && Array.isArray(images)) {
@@ -306,27 +439,34 @@ export const addReview = async (req: any, res: Response) => {
     const userId = req.user.id;
     const { rating, commentAr, commentEn, visitDate, images } = req.body;
 
-    if (!rating) {
+    if (rating === undefined || rating === null || rating === '') {
       return res.status(400).json({ success: false, message: 'التقييم مطلوب' });
     }
 
+    if (!isValidRating(rating)) {
+      return res.status(400).json({ success: false, message: 'يجب أن يكون التقييم بين 1 و5' });
+    }
+
+    const numericRating = Number(rating);
     const place = await Place.findById(id);
     if (!place) return res.status(404).json({ success: false, message: 'المكان غير موجود' });
 
     const existingReview = await Review.findOne({ placeId: id, userId });
     if (existingReview) return res.status(400).json({ success: false, message: 'لديك مراجعة سابقة لهذا المكان' });
 
+    const completedVisit = await Booking.exists({ userId, placeId: id, status: 'completed' });
     const review = await Review.create({
       placeId: id,
       userId,
-      rating: parseFloat(rating),
+      rating: numericRating,
       commentAr,
       commentEn,
       images: images || [],
       visitDate: visitDate ? new Date(visitDate) : undefined,
-      isVerifiedVisit: false,
+      isVerifiedVisit: Boolean(completedVisit),
       helpfulCount: 0,
     });
+    await recalculatePlaceRating(id);
 
     res.status(201).json({ success: true, message: 'تم إضافة المراجعة بنجاح', data: review });
   } catch (err: any) {
@@ -346,6 +486,7 @@ export const updateReview = async (req: any, res: Response) => {
 
     Object.assign(review, updateData);
     await review.save();
+    await recalculatePlaceRating(id);
 
     res.json({ success: true, message: 'تم تحديث المراجعة بنجاح', data: review });
   } catch (err: any) {
@@ -363,6 +504,7 @@ export const deleteReview = async (req: any, res: Response) => {
     if (!review) return res.status(404).json({ success: false, message: 'المراجعة غير موجودة' });
 
     await review.deleteOne();
+    await recalculatePlaceRating(id);
     res.json({ success: true, message: 'تم حذف المراجعة بنجاح' });
   } catch (err: any) {
     console.error('Delete review error:', err);

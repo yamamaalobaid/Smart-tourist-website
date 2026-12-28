@@ -12,11 +12,14 @@ export interface IBooking extends Document {
   totalAmount: number;
   currency: string;
   status: string;
+  serviceStatus?: string;
   paymentStatus: string;
   paymentMethod?: string;
   transactionId?: string;
   specialRequests?: string;
+  serviceDetails?: Record<string, string | number>;
   cancellationReason?: string;
+  providerMessage?: string;
   confirmedAt?: Date;
   cancelledAt?: Date;
   completedAt?: Date;
@@ -36,11 +39,14 @@ const BookingSchema = new Schema<IBooking>({
   totalAmount: { type: Number, required: true, default: 0 },
   currency: { type: String, required: true, default: 'SYP' },
   status: { type: String, required: true, default: 'pending', enum: ['pending', 'confirmed', 'completed', 'cancelled'] },
-  paymentStatus: { type: String, required: true, default: 'pending', enum: ['pending', 'paid', 'failed', 'refunded'] },
+  serviceStatus: { type: String, default: 'requested', enum: ['requested', 'accepted', 'driver_assigned', 'picked_up', 'in_transit', 'delivered', 'approved', 'active', 'returned', 'completed', 'cancelled'] },
+  paymentStatus: { type: String, required: true, default: 'pending', enum: ['pending', 'submitted', 'paid', 'failed', 'refunded'] },
   paymentMethod: String,
   transactionId: String,
   specialRequests: String,
+  serviceDetails: { type: Schema.Types.Mixed, default: {} },
   cancellationReason: String,
+  providerMessage: { type: String, maxlength: 1000 },
   confirmedAt: Date,
   cancelledAt: Date,
   completedAt: Date,

@@ -10,13 +10,10 @@ const apiClient = axios.create({
   },
 });
 
-// Add token to requests
 apiClient.interceptors.request.use((config) => {
   const token = localStorage.getItem('token');
   if (token) {
     config.headers = config.headers || {};
-    // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-    // @ts-ignore -- axios types can be broad here
     config.headers.Authorization = `Bearer ${token}`;
   }
   return config;

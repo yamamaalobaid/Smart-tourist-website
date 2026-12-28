@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
 import Navbar from '../components/Navbar';
 import Loading from '../components/Loading';
-import apiClient from '../services/api';
 import { Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Heart, HeartCrack, ChevronRight, Star, MapPin } from 'lucide-react';
+import { useAuthStore } from '../store/authStore';
+import { placeService } from '../services/places';
 
 interface Favorite {
   id: string;
+  _id?: string;
   placeId: string;
   category?: string;
   createdAt: string;
@@ -28,29 +31,28 @@ interface Favorite {
 }
 
 export default function Favorites() {
+  const { user } = useAuthStore();
+  const navigate = useNavigate();
   const [favorites, setFavorites] = useState<Favorite[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
 
   useEffect(() => {
+    if (!user) {
+      navigate('/login');
+      return;
+    }
     fetchFavorites();
-  }, [selectedCategory]);
+  }, [selectedCategory, user, navigate]);
 
   const fetchFavorites = async () => {
     try {
       setLoading(true);
-      const url = selectedCategory
-        ? `/favorites?category=${selectedCategory}`
-        : '/favorites';
-      
-      const response = await apiClient.get<{
-        success: boolean;
-        data: Favorite[];
-        byCategory?: Array<{ category: string; count: number }>;
-      }>(url);
-
-      setFavorites(response.data.data);
+      const allFavorites = await placeService.getFavorites();
+      setFavorites(selectedCategory
+        ? allFavorites.filter((favorite: Favorite) => favorite.category === selectedCategory)
+        : allFavorites);
     } catch (err: any) {
       setError(err.response?.data?.message || 'فشل في تحميل المفضلة');
     } finally {
@@ -60,7 +62,7 @@ export default function Favorites() {
 
   const removeFavorite = async (placeId: string) => {
     try {
-      await apiClient.delete(`/places/${placeId}/favorites`);
+      await placeService.removeFavorite(placeId);
       setFavorites(favorites.filter((fav) => fav.placeId !== placeId));
     } catch (err: any) {
       setError(err.response?.data?.message || 'فشل في إزالة من المفضلة');
@@ -71,9 +73,9 @@ export default function Favorites() {
     <div className="min-h-screen bg-background text-gray-100 font-outfit">
       <Navbar />
 
-      <section className="relative pt-32 pb-16 bg-surface border-b border-glassBorder overflow-hidden">
+      <section className="page-header">
         <div className="absolute inset-0 bg-gradient-to-r from-accent/10 to-transparent pointer-events-none" />
-        <div className="max-w-7xl mx-auto px-4 relative z-10 font-cairo">
+        <div className="page-header-inner">
           <motion.div 
             initial={{ opacity: 0, x: -20 }}
             animate={{ opacity: 1, x: 0 }}
@@ -82,20 +84,20 @@ export default function Favorites() {
             <div className="p-3 bg-red-500/10 rounded-xl border border-red-500/20">
                <Heart className="w-8 h-8 text-red-500 fill-red-500/20" />
             </div>
-            <h1 className="text-4xl md:text-5xl font-bold text-gradient">قائمة المفضلة</h1>
+            <h1 className="page-header-title text-gradient">قائمة المفضلة</h1>
           </motion.div>
           <motion.p 
             initial={{ opacity: 0, x: -20 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ delay: 0.1 }}
-            className="text-gray-400 text-lg font-light max-w-2xl"
+            className="page-header-subtitle mt-0"
           >
             احتفظ بأماكنك المميزة وعد إليها متى شئت. هذه قائمتك الخاصة لاستكشاف دمشق.
           </motion.p>
         </div>
       </section>
 
-      <div className="max-w-7xl mx-auto px-4 py-16">
+      <div className="page-content md:py-16">
         {error && (
           <motion.div 
             initial={{ opacity: 0, y: -10 }} 
@@ -134,7 +136,7 @@ export default function Favorites() {
             <AnimatePresence>
               {favorites.map((favorite, i) => (
                 <motion.div
-                  key={favorite.id}
+                  key={favorite._id || favorite.id || `${favorite.placeId}-${i}`}
                   initial={{ opacity: 0, scale: 0.95, y: 20 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.9, y: 20 }}

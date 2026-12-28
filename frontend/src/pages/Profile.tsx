@@ -3,11 +3,11 @@ import { useNavigate } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import { useAuthStore } from '../store/authStore';
 import { authService } from '../services/auth';
+import { travelAssistantService, AnalyticsReport, Recommendation } from '../services/travelAssistant';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   User, Mail, Phone, Globe, Image as ImageIcon, Save, CheckCircle, 
-  AlertCircle, LayoutDashboard, Trophy, MapPin, Calendar, Star, 
-  BarChart3, Sparkles, TrendingUp, Award, Zap
+  AlertCircle, LayoutDashboard, MapPin, Calendar, Star, Award, TrendingUp, BarChart3
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
@@ -17,6 +17,10 @@ export default function Profile() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [analytics, setAnalytics] = useState<AnalyticsReport | null>(null);
+  const [recommendations, setRecommendations] = useState<Recommendation[]>([]);
+  const [analyticsError, setAnalyticsError] = useState('');
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<'profile' | 'analytics'>('analytics');
   
   const [formData, setFormData] = useState({
@@ -26,22 +30,6 @@ export default function Profile() {
     language: 'ar',
     avatarUrl: '',
   });
-
-  // Mock Analytics Data (Point 17)
-  const analytics = {
-    placesVisited: 14,
-    totalBookings: 8,
-    reviewsGiven: 22,
-    travelerRank: 'مستكشف ذهبي',
-    rankProgress: 75,
-    topCategory: 'تاريخي',
-    loyaltyPoints: 1250,
-    annualReport: {
-      mostVisited: 'الجامع الأموي',
-      favSeason: 'الربيع',
-      totalSpent: '450,000'
-    }
-  };
 
   useEffect(() => {
     if (!user) {
@@ -57,6 +45,26 @@ export default function Profile() {
       avatarUrl: user.avatarUrl || '',
     });
   }, [user, navigate]);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    setAnalyticsLoading(true);
+    setAnalyticsError('');
+    Promise.all([
+      travelAssistantService.getAnalyticsReport('yearly'),
+      travelAssistantService.getPersonalRecommendations(),
+    ]).then(([report, places]) => {
+      if (!active) return;
+      setAnalytics(report);
+      setRecommendations(places);
+    }).catch((err: any) => {
+      if (active) setAnalyticsError(err.response?.data?.message || 'تعذر تحميل إحصاءات الحساب');
+    }).finally(() => {
+      if (active) setAnalyticsLoading(false);
+    });
+    return () => { active = false; };
+  }, [user]);
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
@@ -127,7 +135,7 @@ export default function Profile() {
                     transition={{ delay: 0.1 }}
                     className="text-gray-400 text-lg font-light tracking-wide"
                   >
-                    رتبتك الحالية: <span className="text-accent font-bold">{analytics.travelerRank}</span>
+                    إحصاءات الحجوزات والتقييمات المسجلة في حسابك
                   </motion.p>
                </div>
             </div>
@@ -161,100 +169,43 @@ export default function Profile() {
                    exit={{ opacity: 0, x: 20 }}
                    className="space-y-10"
                  >
-                    {/* Stats Grid */}
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-                       {[
-                         { label: 'أماكن زرتها', val: analytics.placesVisited, icon: MapPin, color: 'text-blue-400' },
-                         { label: 'إجمالي الحجوزات', val: analytics.totalBookings, icon: Calendar, color: 'text-green-400' },
-                         { label: 'تقييمات كتبتّها', val: analytics.reviewsGiven, icon: Star, color: 'text-yellow-400' },
-                         { label: 'نقاط الولاء', val: analytics.loyaltyPoints, icon: Zap, color: 'text-accent' }
-                       ].map((stat, i) => (
-                         <motion.div 
-                           key={i}
-                           initial={{ opacity: 0, y: 20 }}
-                           animate={{ opacity: 1, y: 0 }}
-                           transition={{ delay: i * 0.1 }}
-                           className="glass-panel p-6 border-white/5 group hover:border-accent/30 transition-all"
-                         >
-                            <stat.icon className={`mb-4 ${stat.color}`} size={24} />
-                            <div className="text-3xl font-bold mb-1 font-outfit">{stat.val}</div>
-                            <div className="text-xs text-gray-500 font-bold uppercase tracking-widest">{stat.label}</div>
-                         </motion.div>
-                       ))}
-                    </div>
-
-                    <div className="grid lg:grid-cols-3 gap-8">
-                       {/* Traveler Rank Card */}
-                       <div className="lg:col-span-1 glass-panel p-8 border-accent/20 relative overflow-hidden group">
-                          <div className="absolute top-0 right-0 w-32 h-32 bg-accent/5 rounded-bl-full pointer-events-none group-hover:scale-110 transition-transform"></div>
-                          <h3 className="text-xl font-bold mb-8 flex items-center gap-2">
-                             <Trophy className="text-accent" size={20} />
-                             تقدم الرتبة
-                          </h3>
-                          <div className="flex flex-col items-center mb-8">
-                             <div className="relative w-32 h-32 mb-4">
-                                <svg className="w-full h-full" viewBox="0 0 36 36">
-                                   <path className="text-gray-800" strokeDasharray="100, 100" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="currentColor" strokeWidth="2" />
-                                   <path className="text-accent" strokeDasharray={`${analytics.rankProgress}, 100`} d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                                </svg>
-                                <div className="absolute inset-0 flex items-center justify-center text-2xl font-bold font-outfit">
-                                   {analytics.rankProgress}%
-                                </div>
-                             </div>
-                             <p className="text-sm text-gray-400 text-center">أنت على بعد 250 نقطة من رتبة <span className="text-accent font-bold">مستكشف أسطوري</span></p>
-                          </div>
-                          <div className="space-y-3">
-                             <div className="flex justify-between text-xs">
-                                <span className="text-gray-500">الرتبة الحالية</span>
-                                <span className="font-bold">ذهبي</span>
-                             </div>
-                             <div className="flex justify-between text-xs">
-                                <span className="text-gray-500">إجمالي النقاط</span>
-                                <span className="font-bold font-outfit">{analytics.loyaltyPoints}</span>
-                             </div>
-                          </div>
-                       </div>
-
-                       {/* Annual Report & Insights */}
-                       <div className="lg:col-span-2 glass-panel p-8">
-                          <h3 className="text-xl font-bold mb-8 flex items-center gap-2">
-                             <TrendingUp className="text-accent" size={20} />
-                             رؤى عام 2024
-                          </h3>
-                          <div className="grid md:grid-cols-2 gap-8">
-                             <div className="space-y-6">
-                                <div className="p-5 bg-white/5 border border-glassBorder rounded-2xl">
-                                   <div className="text-xs text-gray-500 font-bold mb-1 uppercase">المكان المفضل</div>
-                                   <div className="text-xl font-bold text-white">{analytics.annualReport.mostVisited}</div>
-                                </div>
-                                <div className="p-5 bg-white/5 border border-glassBorder rounded-2xl">
-                                   <div className="text-xs text-gray-500 font-bold mb-1 uppercase">الفصل المفضل للسفر</div>
-                                   <div className="text-xl font-bold text-white">{analytics.annualReport.favSeason}</div>
-                                </div>
-                                <div className="p-5 bg-white/5 border border-glassBorder rounded-2xl">
-                                   <div className="text-xs text-gray-500 font-bold mb-1 uppercase">إجمالي الإنفاق السياحي</div>
-                                   <div className="text-xl font-bold text-accent font-outfit">{analytics.annualReport.totalSpent} ل.س</div>
-                                </div>
-                             </div>
-
-                             <div className="glass-panel p-6 bg-gradient-to-br from-accent/10 to-transparent border-accent/20">
-                                <div className="flex items-center gap-3 mb-4">
-                                   <Sparkles size={20} className="text-accent" />
-                                   <h4 className="font-bold">توصيات مخصصة لك</h4>
-                                </div>
-                                <p className="text-sm text-gray-400 mb-6 leading-relaxed">بناءً على اهتمامك بالأماكن <span className="text-white font-bold">{analytics.topCategory}</span>، ننصحك بزيارة الأماكن التالية في رحلتك القادمة:</p>
-                                <div className="space-y-4">
-                                   {['خيمة النوفرة', 'بيت نظام'].map((place, i) => (
-                                     <div key={i} className="flex items-center justify-between p-3 bg-white/5 rounded-xl border border-glassBorder">
-                                        <span className="font-bold text-sm">{place}</span>
-                                        <button className="text-[10px] bg-accent/20 text-accent px-3 py-1 rounded-full hover:bg-accent hover:text-secondary font-bold transition-all">استكشف</button>
-                                     </div>
-                                   ))}
-                                </div>
-                             </div>
-                          </div>
-                       </div>
-                    </div>
+                    {analyticsLoading ? (
+                      <p className="py-12 text-center text-gray-400">جاري تحميل إحصاءات الحساب...</p>
+                    ) : analyticsError ? (
+                      <p className="rounded-xl border border-red-500/30 bg-red-500/10 p-5 text-red-300">{analyticsError}</p>
+                    ) : analytics ? (
+                      <>
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
+                          {[
+                            { label: 'زيارات مكتملة', val: analytics.placesVisited, icon: MapPin, color: 'text-blue-400' },
+                            { label: 'إجمالي الحجوزات', val: analytics.totalBookings, icon: Calendar, color: 'text-green-400' },
+                            { label: 'تقييمات مكتوبة', val: analytics.reviewsWritten, icon: Star, color: 'text-yellow-400' },
+                            { label: 'أنشطة مسجلة', val: analytics.events, icon: TrendingUp, color: 'text-accent' },
+                          ].map((stat) => (
+                            <div key={stat.label} className="glass-panel p-6 border-white/5">
+                              <stat.icon className={`mb-4 ${stat.color}`} size={24} />
+                              <div className="text-3xl font-bold mb-1 font-outfit">{stat.val}</div>
+                              <div className="text-xs text-gray-500 font-bold uppercase tracking-widest">{stat.label}</div>
+                            </div>
+                          ))}
+                        </div>
+                        <div className="glass-panel p-8">
+                          <h3 className="text-xl font-bold mb-6">اقتراحات أماكن للزيارة</h3>
+                          {recommendations.length ? (
+                            <div className="grid md:grid-cols-2 gap-4">
+                              {recommendations.map((place) => (
+                                <Link key={place.id} to={`/places/${place.id}`} className="rounded-xl border border-glassBorder bg-white/5 p-5 hover:border-accent/40">
+                                  <span className="font-bold">{place.name}</span>
+                                  <p className="mt-2 text-sm text-gray-400">{place.reason}</p>
+                                </Link>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="text-gray-400">لا توجد اقتراحات متاحة حالياً.</p>
+                          )}
+                        </div>
+                      </>
+                    ) : null}
                  </motion.div>
                ) : (
                  <motion.div 

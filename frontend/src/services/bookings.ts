@@ -1,4 +1,5 @@
 import apiClient from './api';
+import { trackEvent } from './analytics';
 
 export type BookingCreatePayload = {
   placeId: string;
@@ -7,6 +8,7 @@ export type BookingCreatePayload = {
   guests?: number;
   notes?: string;
   serviceType?: string;
+  serviceDetails?: Record<string, string | number>;
 };
 
 export type BookingRecord = {
@@ -23,11 +25,19 @@ export type BookingRecord = {
   totalAmount: number;
   currency: string;
   status: 'pending' | 'confirmed' | 'cancelled' | 'completed';
-  paymentStatus: string;
+  serviceStatus?: string;
+  paymentStatus: 'pending' | 'submitted' | 'paid' | 'failed' | 'refunded' | string;
   paymentMethod?: string;
   transactionId?: string;
+  paymentQrImage?: string | null;
+  paymentApp?: string | null;
+  paymentAccount?: string | null;
+  paymentNote?: string | null;
   notes: string;
   specialRequests?: string;
+  providerMessage?: string | null;
+  cancellationReason?: string | null;
+  serviceDetails?: Record<string, string | number>;
   createdAt: string;
 };
 
@@ -40,10 +50,13 @@ export const bookingService = {
       endDate: payload.endDate,
       guests: payload.guests ?? 1,
       notes: payload.notes ?? '',
+      serviceDetails: payload.serviceDetails ?? {},
     };
 
     const resp = await apiClient.post<{ data: BookingRecord }>('/bookings', body);
-    return resp.data.data || (resp.data as unknown as BookingRecord);
+    const booking = resp.data.data || (resp.data as unknown as BookingRecord);
+    trackEvent('booking_created', '/bookings', { serviceType: payload.serviceType || 'tour' });
+    return booking;
   },
 
   list: async () => {
@@ -56,6 +69,16 @@ export const bookingService = {
       cancellationReason: cancellationReason || null,
     });
     return resp.data.data || (resp.data as unknown as BookingRecord);
+  },
+
+  submitShamCashTransfer: async (bookingId: string, transferCode: string) => {
+    const resp = await apiClient.post<{ data: BookingRecord }>(`/bookings/${bookingId}/sham-cash-transfer`, { transferCode });
+    return resp.data.data;
+  },
+
+  createStripeSession: async (bookingId: string) => {
+    const resp = await apiClient.post<{ data: { sessionId: string; url: string | null } }>('/payments/create-session', { bookingId });
+    return resp.data.data;
   },
 };
 

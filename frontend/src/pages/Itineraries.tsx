@@ -3,16 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import { useAuthStore } from '../store/authStore';
 import { itinerariesService, Itinerary } from '../services/itineraries';
-import { placeService, Place } from '../services/places';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CalendarDays, Plus, Trash2, Edit3, Share2, Copy, MapPin } from 'lucide-react';
-
-interface ItineraryDay {
-  dayNumber: number;
-  places: Place[];
-  notes: string;
-  items?: any[];
-}
 
 export default function Itineraries() {
   const navigate = useNavigate();
@@ -20,6 +12,7 @@ export default function Itineraries() {
   const [itineraries, setItineraries] = useState<Itinerary[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
+  const [pageError, setPageError] = useState('');
   const [formData, setFormData] = useState({
     titleAr: '',
     descriptionAr: '',
@@ -27,7 +20,6 @@ export default function Itineraries() {
     endDate: '',
     isPublic: false,
   });
-  const [allPlaces, setAllPlaces] = useState<Place[]>([]);
 
   useEffect(() => {
     if (!user) {
@@ -36,7 +28,6 @@ export default function Itineraries() {
     }
 
     fetchItineraries();
-    fetchPlaces();
   }, [user, navigate]);
 
   const fetchItineraries = async () => {
@@ -46,17 +37,9 @@ export default function Itineraries() {
       setItineraries(response.data);
     } catch (err) {
       console.error('Failed to fetch itineraries:', err);
+      setPageError('تعذر تحميل خططك. حاول تحديث الصفحة.');
     } finally {
       setLoading(false);
-    }
-  };
-
-  const fetchPlaces = async () => {
-    try {
-      const places = await placeService.getPlaces();
-      setAllPlaces(places as Place[]);
-    } catch (err) {
-      console.error('Failed to fetch places:', err);
     }
   };
 
@@ -68,8 +51,9 @@ export default function Itineraries() {
     }
 
     try {
+      setPageError('');
       const created = await itinerariesService.createItinerary(formData);
-      setItineraries([...itineraries, created]);
+      setItineraries((current) => [created, ...current]);
       setFormData({
         titleAr: '',
         descriptionAr: '',
@@ -78,23 +62,26 @@ export default function Itineraries() {
         isPublic: false,
       });
       setShowForm(false);
+      navigate(`/itineraries/edit/${created.id}`);
     } catch (err) {
       console.error('Failed to create itinerary:', err);
+      setPageError('تعذر إنشاء الخطة. تحقق من التواريخ وحاول مجدداً.');
     }
   };
 
-  const handleDelete = async (id: number) => {
+  const handleDelete = async (id: string) => {
     if (!window.confirm('هل أنت متأكد من حذف هذا الجدول الزمني؟')) return;
 
     try {
       await itinerariesService.deleteItinerary(id);
-      setItineraries(itineraries.filter(it => it.id !== id));
+      setItineraries((current) => current.filter((itinerary) => itinerary.id !== id));
     } catch (err) {
       console.error('Failed to delete itinerary:', err);
+      setPageError('تعذر حذف الخطة.');
     }
   };
 
-  const handleShare = async (id: number) => {
+  const handleShare = async (id: string) => {
     try {
       const shareData = await itinerariesService.shareItinerary(id);
       if (navigator.share) {
@@ -109,24 +96,26 @@ export default function Itineraries() {
       }
     } catch (err) {
       console.error('Failed to share itinerary:', err);
+      setPageError('تعذر تجهيز رابط المشاركة.');
     }
   };
 
-  const handleCopy = async (id: number) => {
+  const handleCopy = async (id: string) => {
     try {
       const copied = await itinerariesService.copyItinerary(id);
-      setItineraries([...itineraries, copied]);
+      setItineraries((current) => [copied, ...current]);
       alert('تم نسخ الجدول الزمني بنجاح');
     } catch (err) {
       console.error('Failed to copy itinerary:', err);
+      setPageError('تعذر نسخ الخطة.');
     }
   };
 
   const calculateDays = () => {
     if (!formData.startDate || !formData.endDate) return 0;
-    const start = new Date(formData.startDate);
-    const end = new Date(formData.endDate);
-    return Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+    const start = Date.parse(`${formData.startDate}T00:00:00Z`);
+    const end = Date.parse(`${formData.endDate}T00:00:00Z`);
+    return Math.floor((end - start) / 86400000) + 1;
   };
 
   if (!user) return null;
@@ -158,6 +147,8 @@ export default function Itineraries() {
             )}
           </button>
         </div>
+
+        {pageError && <p role="alert" className="mb-6 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-200">{pageError}</p>}
 
         {/* Create Form */}
         <AnimatePresence>
@@ -211,7 +202,11 @@ export default function Itineraries() {
                   <input
                     type="date"
                     value={formData.startDate}
-                    onChange={(e) => setFormData({ ...formData, startDate: e.target.value })}
+                    onChange={(e) => setFormData({
+                      ...formData,
+                      startDate: e.target.value,
+                      endDate: formData.endDate && formData.endDate < e.target.value ? e.target.value : formData.endDate,
+                    })}
                     className="w-full px-4 py-3 bg-white/5 border border-glassBorder rounded-xl focus:outline-none focus:border-accent text-white font-outfit"
                     required
                   />
@@ -222,6 +217,7 @@ export default function Itineraries() {
                   <input
                     type="date"
                     value={formData.endDate}
+                    min={formData.startDate}
                     onChange={(e) => setFormData({ ...formData, endDate: e.target.value })}
                     className="w-full px-4 py-3 bg-white/5 border border-glassBorder rounded-xl focus:outline-none focus:border-accent text-white font-outfit"
                     required
@@ -337,7 +333,7 @@ export default function Itineraries() {
                     <Copy className="w-5 h-5" />
                   </button>
                   <button
-                    onClick={() => navigate(`/itineraries/${itinerary.id}`)}
+                  onClick={() => navigate(`/itineraries/edit/${itinerary.id}`)}
                     className="flex-1 flex justify-center items-center gap-2 px-4 py-3 bg-white/10 text-white font-bold rounded-xl border border-glassBorder hover:bg-white/20 transition-all"
                   >
                     <Edit3 className="w-4 h-4" />

@@ -10,11 +10,32 @@ export interface EmergencyInfo {
 }
 
 export interface ShoppingItem {
-  id: number;
+  id: string | number;
   name: string;
   type: string;
   available: boolean;
   shop: string;
+  providerId?: string;
+  description?: string;
+  price?: number;
+  imageUrl?: string;
+  imageIsActual?: boolean;
+  options?: {
+    colors?: string[];
+    sizes?: string[];
+    customization?: boolean;
+    engravingLabel?: string;
+  };
+}
+
+export interface ShoppingOrderItem {
+  productId: string;
+  quantity: number;
+  customizations?: {
+    finish?: string;
+    size?: string;
+    engraving?: string;
+  };
 }
 
 export interface TransportOption {
@@ -29,10 +50,13 @@ export interface HealthFacility {
   type: string;
   insuranceAccepted: boolean;
   distance: string;
+  sourceUrl?: string;
+  verifiedAt?: string;
 }
 
 export interface MedicationSchedule {
   id: string;
+  _id?: string;
   userId: number;
   medicationName: string;
   dosage: string;
@@ -55,15 +79,26 @@ export interface LuggageRequest {
   createdAt: string;
 }
 
+export interface ServiceRequest {
+  id: string;
+  requestType: 'shopping' | 'transport' | 'luggage';
+  status: 'pending' | 'quoted' | 'confirmed' | 'completed' | 'cancelled' | string;
+  details: Record<string, unknown>;
+  createdAt: string;
+  updatedAt?: string;
+}
+
 export interface AnalyticsReport {
   range: string;
   expenses: number;
   placesVisited: number;
+  totalBookings: number;
   reviewsWritten: number;
+  events: number;
 }
 
 export interface Recommendation {
-  id: number;
+  id: string;
   name: string;
   category: string;
   reason: string;
@@ -75,6 +110,8 @@ export interface TimeMirrorData {
   currentImage: string;
   historicalImage: string;
   description: string;
+  sourceUrl?: string;
+  verifiedAt?: string;
 }
 
 export const travelAssistantService = {
@@ -101,13 +138,13 @@ export const travelAssistantService = {
     return response.data.data;
   },
 
-  airportPickupOrder: async (data: {
-    userId: number;
-    products: string[];
-    pickupAirport: string;
-    hotel: string;
+  createShoppingOrder: async (data: {
+    providerId: string;
+    items: ShoppingOrderItem[];
+    deliveryLocation: string;
+    deliveryInstructions?: string;
   }): Promise<any> => {
-    const response = await apiClient.post('/utility/shopping/airport-pickup', data);
+    const response = await apiClient.post('/utility/shopping/orders', data);
     return response.data;
   },
 
@@ -150,6 +187,20 @@ export const travelAssistantService = {
     return response.data.data;
   },
 
+  updateMedicationSchedule: async (id: string, data: {
+    medicationName: string;
+    dosage: string;
+    schedule: any;
+    timezone?: string;
+  }): Promise<MedicationSchedule> => {
+    const response = await apiClient.put(`/utility/health/medications/${id}`, data);
+    return response.data.data;
+  },
+
+  deleteMedicationSchedule: async (id: string): Promise<void> => {
+    await apiClient.delete(`/utility/health/medications/${id}`);
+  },
+
   getRequiredVaccinations: async (destination?: string): Promise<Vaccination[]> => {
     const response = await apiClient.get('/utility/health/vaccines', {
       params: { dest: destination },
@@ -169,6 +220,26 @@ export const travelAssistantService = {
 
   trackLuggage: async (id: string): Promise<LuggageRequest> => {
     const response = await apiClient.get(`/utility/luggage/${id}/track`);
+    return response.data.data;
+  },
+
+  getLuggageRequests: async (): Promise<LuggageRequest[]> => {
+    const response = await apiClient.get('/utility/luggage');
+    return response.data.data;
+  },
+
+  getServiceRequests: async (): Promise<ServiceRequest[]> => {
+    const response = await apiClient.get('/utility/requests');
+    return response.data.data;
+  },
+
+  cancelServiceRequest: async (id: string): Promise<ServiceRequest> => {
+    const response = await apiClient.patch(`/utility/requests/${id}/cancel`);
+    return response.data.data;
+  },
+
+  respondToShoppingQuote: async (id: string, accepted: boolean): Promise<ServiceRequest> => {
+    const response = await apiClient.patch(`/utility/shopping/orders/${id}/quote-response`, { accepted });
     return response.data.data;
   },
 

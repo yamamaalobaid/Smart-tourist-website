@@ -7,9 +7,13 @@ import {
   closeChat,
   getSupportChats,
   acceptSupportChat,
+  generateAiReply,
+  sendMessage,
 } from '../controllers/chatController';
 
 const router = express.Router();
+
+router.post('/ai', generateAiReply);
 
 router.use(protect);
 
@@ -19,6 +23,7 @@ router.get('/support', authorize('admin', 'agent'), getSupportChats);
 router.get('/:id', getChat);
 router.post('/', startChat);
 router.put('/:id/close', closeChat);
+router.post('/:id/messages', sendMessage);
 router.put('/support/:id/accept', authorize('admin', 'agent'), acceptSupportChat);
 
 export default router;

@@ -14,7 +14,7 @@ export default function AdminAddPlace() {
     nameEn: '',
     descriptionAr: '',
     descriptionEn: '',
-    category: 'معالم تاريخية',
+    category: 'historic',
     addressAr: '',
     addressEn: '',
     latitude: 33.5138,
@@ -51,13 +51,16 @@ export default function AdminAddPlace() {
   };
 
   const categories = [
-    'معالم تاريخية',
-    'متاحف',
-    'أسواق شعبية',
-    'مطاعم ومقاهي',
-    'أماكن ترفيهية',
-    'أماكن دينية',
-    'فنادق',
+    { value: 'historic', label: 'معلم تاريخي' },
+    { value: 'museum', label: 'متحف' },
+    { value: 'market', label: 'سوق' },
+    { value: 'restaurant', label: 'مطعم' },
+    { value: 'cafe', label: 'مقهى' },
+    { value: 'park', label: 'حديقة' },
+    { value: 'mosque', label: 'مسجد' },
+    { value: 'church', label: 'كنيسة' },
+    { value: 'theater', label: 'مسرح' },
+    { value: 'hotel', label: 'فندق' },
   ];
 
   return (
@@ -155,7 +158,7 @@ export default function AdminAddPlace() {
                   onChange={handleChange}
                   className="w-full bg-surface border border-glassBorder rounded-xl px-4 py-3 focus:outline-none focus:border-accent transition-all"
                 >
-                  {categories.map(cat => <option key={cat} value={cat}>{cat}</option>)}
+                  {categories.map(cat => <option key={cat.value} value={cat.value}>{cat.label}</option>)}
                 </select>
               </div>
               <div className="space-y-2">
@@ -177,7 +180,7 @@ export default function AdminAddPlace() {
             {/* Details Section */}
             <div className="grid md:grid-cols-3 gap-6 pt-6 border-t border-glassBorder">
               <div className="space-y-2">
-                  <label className="text-xs text-gray-500 pr-1">رسوم الدخول ($)</label>
+                  <label className="text-xs text-gray-500 pr-1">رسوم الدخول (ل.س)</label>
                   <div className="relative">
                     <DollarSign className="absolute left-3 top-2.5 w-4 h-4 text-gray-500" />
                     <input type="number" name="entryFee" value={formData.entryFee} onChange={handleChange} className="w-full pl-9 pr-3 py-2 bg-white/5 border border-glassBorder rounded-lg focus:border-accent" />

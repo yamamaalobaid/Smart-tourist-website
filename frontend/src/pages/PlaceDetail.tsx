@@ -1,23 +1,31 @@
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import AddReview from '../components/AddReview';
 import { placeService, Place } from '../services/places';
 import { useAuthStore } from '../store/authStore';
 import Loading from '../components/Loading';
+import { useI18n } from '../services/i18n';
+import { trackEvent } from '../services/analytics';
+import { isBookableCategory } from '../utils/bookingEligibility';
 
 export default function PlaceDetail() {
   const { id } = useParams();
   const { user } = useAuthStore();
+  const { t, language } = useI18n();
   const [place, setPlace] = useState<Place | null>(null);
   const [loading, setLoading] = useState(true);
   const [isFavorite, setIsFavorite] = useState(false);
   const [showReviewForm, setShowReviewForm] = useState(false);
   const [reviews, setReviews] = useState<Array<any>>([]);
   const [gettingDirections, setGettingDirections] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [imageMessage, setImageMessage] = useState('');
+  const [imageError, setImageError] = useState('');
 
   useEffect(() => {
     if (!id) return;
+    trackEvent('place_view', `/places/${id}`, { placeId: id });
     placeService.getPlaceById(id)
       .then(setPlace)
       .catch(() => {})
@@ -77,7 +85,48 @@ export default function PlaceDetail() {
   };
 
   if (loading) return <Loading />;
-  if (!place) return <div className="text-center py-20 text-white">المكان غير موجود</div>;
+  if (!place) return <div className="text-center py-20 text-white">{t('place_not_found')}</div>;
+  const canBook =
+    place.bookingEnabled !== false &&
+    place.isProviderBusiness === true &&
+    isBookableCategory(place.category);
+  const canOrderFromShop = place.category === 'shop'
+    && place.isProviderBusiness === true
+    && Array.isArray(place.serviceDetails?.catalog)
+    && place.serviceDetails.catalog.length > 0
+    && Array.isArray(place.serviceDetails?.deliveryLocations)
+    && place.serviceDetails.deliveryLocations.length > 0;
+
+  const handleImageUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setImageMessage('');
+    setImageError('');
+    if (!file.type.startsWith('image/')) {
+      setImageError('اختر ملف صورة صالحاً.');
+      return;
+    }
+    if (file.size > 6 * 1024 * 1024) {
+      setImageError('حجم الصورة يجب ألا يتجاوز 6 ميغابايت.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = async () => {
+      if (typeof reader.result !== 'string' || !id) return;
+      try {
+        setUploadingImage(true);
+        const response = await placeService.addImage(id, reader.result);
+        setImageMessage(response.message || 'تم إرسال الصورة للمراجعة.');
+      } catch (error: any) {
+        setImageError(error.response?.data?.message || 'تعذر رفع الصورة.');
+      } finally {
+        setUploadingImage(false);
+      }
+    };
+    reader.onerror = () => setImageError('تعذر قراءة الصورة.');
+    reader.readAsDataURL(file);
+  };
 
   const images: string[] = [];
   if (place.featuredImage) images.push(place.featuredImage);
@@ -90,9 +139,9 @@ export default function PlaceDetail() {
       <Navbar />
 
       {/* ─── Cinematic Hero ─────────────────────────────── */}
-      <div className="relative h-[70vh] min-h-[500px] overflow-hidden">
+      <div className="place-detail-hero relative h-[70vh] min-h-[500px] overflow-hidden">
         {images[0] ? (
-          <img src={images[0]} alt={place.nameAr} className="w-full h-full object-cover scale-110 animate-slow-zoom" />
+          <img src={images[0]} alt={language === 'ar' ? place.nameAr : place.nameEn} className="w-full h-full object-cover scale-110 animate-slow-zoom" />
         ) : (
           <div className="w-full h-full bg-gradient-to-br from-surface to-background flex items-center justify-center">
             <span className="text-9xl opacity-20">📍</span>
@@ -106,14 +155,9 @@ export default function PlaceDetail() {
                 <span className="px-4 py-1.5 bg-accent/20 border border-accent/40 text-accent text-xs font-bold uppercase tracking-widest rounded-full">
                   {place.category}
                 </span>
-                {place.totalReviews > 10 && (
-                  <span className="px-3 py-1.5 bg-green-500/20 border border-green-500/30 text-green-400 text-xs font-bold rounded-full">
-                    ✓ موثّق
-                  </span>
-                )}
               </div>
-              <h1 className="text-5xl md:text-7xl font-black mb-2 drop-shadow-2xl">{place.nameAr}</h1>
-              <p className="text-gray-400 text-xl font-light tracking-wide font-outfit">{place.nameEn}</p>
+              <h1 className="text-5xl md:text-7xl font-black mb-2 drop-shadow-2xl">{language === 'ar' ? place.nameAr : place.nameEn}</h1>
+              <p className="text-gray-400 text-xl font-light tracking-wide font-outfit">{language === 'ar' ? place.nameEn : place.nameAr}</p>
             </div>
             <div className="flex gap-3 shrink-0">
               {user && (
@@ -131,12 +175,27 @@ export default function PlaceDetail() {
                   {isFavorite ? '❤️' : '🤍'}
                 </button>
               )}
-              <button
-                onClick={() => window.location.replace(`/book/${place._id}`)}
-                className="px-8 py-4 bg-accent text-secondary font-black rounded-2xl hover:shadow-[0_0_30px_rgba(212,175,55,0.4)] transition-all"
-              >
-                احجز الآن
-              </button>
+              {canOrderFromShop ? (
+                <Link
+                  to={`/shopping?shop=${encodeURIComponent(place._id)}`}
+                  className="px-8 py-4 bg-accent text-secondary font-black rounded-2xl hover:shadow-[0_0_30px_rgba(212,175,55,0.4)] transition-all"
+                >
+                  تصفح المنتجات واطلب
+                </Link>
+              ) : canBook ? (
+                <button
+                  onClick={() => window.location.replace(`/book/${place._id}`)}
+                  className="px-8 py-4 bg-accent text-secondary font-black rounded-2xl hover:shadow-[0_0_30px_rgba(212,175,55,0.4)] transition-all"
+                >
+                  {t('book_now')}
+                </button>
+              ) : (
+                <span className="rounded-2xl border border-white/15 bg-white/5 px-6 py-4 text-sm font-bold text-gray-300">
+                  {isBookableCategory(place.category)
+                    ? 'الحجز غير متاح — لا يوجد مزود معتمد مرتبط بهذا المكان'
+                    : 'زيارة حرة — لا يحتاج حجزًا'}
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -145,10 +204,14 @@ export default function PlaceDetail() {
       <div className="max-w-7xl mx-auto px-4 md:px-8 pb-32">
         {/* ─── Rating & Nav Bar ──────────────────────────── */}
         <div className="glass-panel p-6 border border-white/5 -mt-8 relative z-10 flex flex-wrap items-center justify-between gap-6 mb-12">
-          <div className="flex items-center gap-6">
+          {place.totalReviews > 0 && <div className="flex items-center gap-6">
             <div className="text-center">
-              <div className="text-5xl font-black text-accent font-outfit">{place.averageRating.toFixed(1)}</div>
-              <div className="text-[10px] uppercase tracking-widest text-gray-500 font-bold">من 5</div>
+              {place.totalReviews > 0 && (
+                <>
+                  <div className="text-5xl font-black text-accent font-outfit">{place.averageRating.toFixed(1)}</div>
+                  <div className="text-[10px] uppercase tracking-widest text-gray-500 font-bold">من 5</div>
+                </>
+              )}
             </div>
             <div>
               <div className="flex gap-1 mb-1">
@@ -158,9 +221,11 @@ export default function PlaceDetail() {
                   </svg>
                 ))}
               </div>
-              <p className="text-sm text-gray-400">بناءً على <span className="text-white font-bold">{place.totalReviews}</span> تقييم</p>
+              {place.totalReviews > 0 && (
+                <p className="text-sm text-gray-400">بناءً على <span className="text-white font-bold">{place.totalReviews}</span> تقييم</p>
+              )}
             </div>
-          </div>
+          </div>}
           <div className="flex gap-3">
             {([['driving', '🚗', 'سيارة'], ['walking', '🚶', 'مشي'], ['transit', '🚌', 'باص']] as const).map(
               ([mode, icon, label]) => (
@@ -185,38 +250,62 @@ export default function PlaceDetail() {
             {/* Description — Point 3 */}
             <div className="glass-panel p-8 border border-white/5">
               <h2 className="text-2xl font-bold mb-6 flex items-center gap-3">
-                <span className="w-1 h-8 bg-accent rounded-full" />عن المكان
+                <span className="w-1 h-8 bg-accent rounded-full" />{t('about_place')}
               </h2>
-              <p className="text-gray-300 leading-relaxed text-lg">{place.descriptionAr || 'لا يوجد وصف متاح.'}</p>
-              {place.descriptionEn && (
-                <p className="text-gray-500 leading-relaxed mt-4 font-outfit italic border-t border-white/5 pt-4">{place.descriptionEn}</p>
+              <p className="text-gray-300 leading-relaxed text-lg">{language === 'ar' ? place.descriptionAr : place.descriptionEn || place.descriptionAr || t('no_description')}</p>
+              {(place as any).serviceDetails?.primary && (
+                <div className="mt-6 rounded-2xl border border-accent/20 bg-accent/5 p-5">
+                  <h3 className="mb-2 font-bold text-accent">{language === 'ar' ? 'تفاصيل الخدمة' : 'Service details'}</h3>
+                  <p className="text-gray-300">{(place as any).serviceDetails.primary}</p>
+                </div>
+              )}
+              {(place as any).serviceDetails && (
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  {[
+                    ['price', 'الأسعار'],
+                    ['availability', 'التوفر'],
+                    ['cancellationPolicy', 'سياسة الإلغاء'],
+                    ['terms', 'الشروط'],
+                  ].map(([key, label]) => (place as any).serviceDetails[key] ? (
+                    <div key={key} className="rounded-xl border border-white/10 bg-white/5 p-4">
+                      <p className="text-xs font-bold text-accent">{label}</p>
+                      <p className="mt-2 text-sm text-gray-300">{(place as any).serviceDetails[key]}</p>
+                    </div>
+                  ) : null)}
+                </div>
               )}
             </div>
 
             {/* Photo Gallery — Point 10 */}
-            {images.length > 1 && (
+            {(images.length > 1 || user) && (
               <div className="glass-panel p-8 border border-white/5">
                 <h2 className="text-2xl font-bold mb-6 flex items-center gap-3">
-                  <span className="w-1 h-8 bg-accent rounded-full" />معرض الصور
+                  <span className="w-1 h-8 bg-accent rounded-full" />{t('photo_gallery')}
                 </h2>
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                   {images.map((img, i) => (
                     <div key={i} className="aspect-square rounded-2xl overflow-hidden border border-white/5 group">
-                      <img src={img} alt={`${place.nameAr} ${i + 1}`} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" />
+                      <img src={img} alt={`${language === 'ar' ? place.nameAr : place.nameEn} ${i + 1}`} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" />
                     </div>
                   ))}
-                  <button className="aspect-square rounded-2xl border border-dashed border-white/20 flex flex-col items-center justify-center gap-2 hover:border-accent/50 hover:bg-accent/5 transition-all">
+                  {user && (
+                    <label className="aspect-square rounded-2xl border border-dashed border-white/20 flex flex-col items-center justify-center gap-2 hover:border-accent/50 hover:bg-accent/5 transition-all cursor-pointer">
+                    <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={handleImageUpload} disabled={uploadingImage} />
                     <span className="text-3xl">📷</span>
-                    <span className="text-xs text-gray-500 font-bold uppercase tracking-widest">أضف صورتك</span>
-                  </button>
+                    <span className="text-xs text-gray-500 font-bold uppercase tracking-widest">{uploadingImage ? 'جاري الرفع...' : 'أضف صورة'}</span>
+                    </label>
+                  )}
                 </div>
+                {imageMessage && <p className="mt-4 text-sm text-green-300">{imageMessage}</p>}
+                {imageError && <p className="mt-4 text-sm text-red-300">{imageError}</p>}
+                {user && <p className="mt-2 text-xs text-gray-500">تتم مراجعة صور الزوار قبل ظهورها للجميع.</p>}
               </div>
             )}
 
             {/* Map */}
             <div className="glass-panel p-8 border border-white/5">
               <h2 className="text-2xl font-bold mb-6 flex items-center gap-3">
-                <span className="w-1 h-8 bg-accent rounded-full" />الموقع الجغرافي
+                <span className="w-1 h-8 bg-accent rounded-full" />{t('location')}
               </h2>
               <div className="rounded-2xl overflow-hidden border border-white/10">
                 <iframe
@@ -226,10 +315,10 @@ export default function PlaceDetail() {
                   loading="lazy"
                 />
               </div>
-              {place.addressAr && (
+              {(place.addressAr || place.addressEn) && (
                 <div className="mt-4 flex items-center gap-3 p-4 bg-white/5 rounded-2xl border border-white/5">
                   <span className="text-accent text-xl">📍</span>
-                  <p className="text-gray-300">{place.addressAr}</p>
+                  <p className="text-gray-300">{language === 'ar' ? place.addressAr : place.addressEn}</p>
                 </div>
               )}
             </div>
@@ -238,7 +327,7 @@ export default function PlaceDetail() {
             <div className="space-y-6">
               <div className="flex items-center justify-between">
                 <h2 className="text-2xl font-bold flex items-center gap-3">
-                  <span className="w-1 h-8 bg-accent rounded-full" />آراء الزوار
+                  <span className="w-1 h-8 bg-accent rounded-full" />{t('reviews')}
                 </h2>
                 {user && (
                   <button
@@ -249,7 +338,7 @@ export default function PlaceDetail() {
                         : 'bg-accent/20 border border-accent/30 text-accent hover:bg-accent hover:text-secondary'
                     }`}
                   >
-                    {showReviewForm ? '✕ إغلاق' : '+ أضف تقييمك'}
+                    {showReviewForm ? `✕ ${t('close')}` : `+ ${t('add_review')}`}
                   </button>
                 )}
               </div>
@@ -298,7 +387,7 @@ export default function PlaceDetail() {
               ) : (
                 <div className="glass-panel p-12 border border-white/5 text-center">
                   <div className="text-6xl mb-4 opacity-30">💬</div>
-                  <p className="text-gray-500">كن أول من يشارك تجربته في هذا المكان!</p>
+                  <p className="text-gray-500">{t('first_review')}</p>
                 </div>
               )}
             </div>
@@ -308,13 +397,13 @@ export default function PlaceDetail() {
           <div>
             <div className="glass-panel p-6 border border-white/5 sticky top-28 space-y-4">
               <h3 className="text-lg font-bold flex items-center gap-2 mb-2">
-                <span className="w-1 h-6 bg-accent rounded-full" />معلومات سريعة
+                <span className="w-1 h-6 bg-accent rounded-full" />{t('quick_info')}
               </h3>
 
               {place.entryFee !== undefined && (
                 <div className="flex items-center justify-between p-4 bg-white/5 rounded-xl border border-white/5">
-                  <div className="flex items-center gap-3"><span className="text-xl">🎟️</span><span className="text-gray-400 text-sm">رسوم الدخول</span></div>
-                  <span className="font-bold text-accent font-outfit">{place.entryFee === 0 ? 'مجاني' : `${place.entryFee} ل.س`}</span>
+                  <div className="flex items-center gap-3"><span className="text-xl">🎟️</span><span className="text-gray-400 text-sm">{t('entry_fee')}</span></div>
+                  <span className="font-bold text-accent font-outfit">{place.entryFee === 0 ? t('free') : `${place.entryFee} ${t('syp')}`}</span>
                 </div>
               )}
               {place.contactPhone && (
@@ -335,7 +424,6 @@ export default function PlaceDetail() {
                   <span className="text-xs text-accent font-bold font-outfit">زيارة ←</span>
                 </a>
               )}
-
               <button
                 onClick={() => {
                   if (navigator.share) navigator.share({ title: place.nameAr, url: location.href });
@@ -346,12 +434,18 @@ export default function PlaceDetail() {
                 🔗 <span>مشاركة المكان</span>
               </button>
 
-              <button
-                onClick={() => window.location.replace(`/book/${place._id}`)}
-                className="w-full py-5 bg-accent text-secondary font-black rounded-xl hover:shadow-[0_0_30px_rgba(212,175,55,0.4)] transition-all text-lg"
-              >
-                احجز الآن ←
-              </button>
+              {canBook ? (
+                <button
+                  onClick={() => window.location.replace(`/book/${place._id}`)}
+                  className="w-full py-5 bg-accent text-secondary font-black rounded-xl hover:shadow-[0_0_30px_rgba(212,175,55,0.4)] transition-all text-lg"
+                >
+                  احجز الآن ←
+                </button>
+              ) : (
+                <div className="w-full rounded-xl border border-white/10 bg-white/5 py-5 text-center text-sm font-bold text-gray-300">
+                  زيارة حرة — لا يحتاج حجزًا
+                </div>
+              )}
             </div>
           </div>
         </div>

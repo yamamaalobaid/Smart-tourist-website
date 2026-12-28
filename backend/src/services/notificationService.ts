@@ -26,17 +26,6 @@ class NotificationService {
         isRead: false,
       });
 
-      // إرسال إشعار push إذا كان مطلوباً
-      if (sendPush) {
-        await this.sendPushNotification(
-          userId,
-          titleAr,
-          messageAr,
-          data,
-          type
-        );
-      }
-
       // إرسال بريد إلكتروني إذا كان النوع مهماً
       if (this.shouldSendEmail(type)) {
         await this.sendNotificationEmail(
@@ -51,38 +40,6 @@ class NotificationService {
     } catch (error) {
       console.error('Error creating notification:', error);
       throw error;
-    }
-  }
-
-  // إرسال إشعار push (محاكاة - في الإنتاج استخدم Firebase)
-  private async sendPushNotification(
-    userId: number,
-    title: string,
-    body: string,
-    data?: any,
-    type?: string
-  ) {
-    try {
-      // في الوقت الحالي، فقط تسجيل الإشعار
-      console.log(`📱 Push Notification for User ${userId}:`, {
-        title,
-        body,
-        data,
-        type,
-        timestamp: new Date().toISOString(),
-      });
-
-      // في الإنتاج، استخدم هذا:
-      // const devices = await UserDevice.findAll({ where: { userId } });
-      // const tokens = devices.map(device => device.deviceToken);
-      // if (tokens.length > 0) {
-      //   await fcmService.sendToDevices(tokens, { title, body, data });
-      // }
-      
-      return true;
-    } catch (error) {
-      console.error('Error sending push notification:', error);
-      return false;
     }
   }
 
@@ -174,9 +131,7 @@ class NotificationService {
       return {
         notifications: rows,
         total: count,
-        unreadCount: await Notification.countDocuments({
-          where: { userId, isRead: false },
-        }),
+        unreadCount: await Notification.countDocuments({ userId, isRead: false }),
       };
     } catch (error) {
       console.error('Error getting user notifications:', error);
@@ -188,7 +143,8 @@ class NotificationService {
   async markAsRead(notificationId: number, userId: number) {
     try {
       const notification = await Notification.findOne({
-        where: { id: notificationId, userId },
+        _id: notificationId,
+        userId,
       });
 
       if (notification && !notification.isRead) {
@@ -208,16 +164,8 @@ class NotificationService {
   async markAllAsRead(userId: number) {
     try {
       await Notification.updateMany(
-        {
-          isRead: true,
-          readAt: new Date(),
-        },
-        {
-          where: {
-            userId,
-            isRead: false,
-          },
-        }
+        { userId, isRead: false },
+        { $set: { isRead: true, readAt: new Date() } },
       );
 
       return { success: true };
@@ -340,9 +288,7 @@ class NotificationService {
   // حذف إشعار
   async deleteNotification(notificationId: number, userId: number) {
     try {
-      const result = await Notification.deleteMany({
-        where: { id: notificationId, userId },
-      });
+      const result = await Notification.deleteOne({ _id: notificationId, userId });
 
       return { success: result.deletedCount > 0 };
     } catch (error) {
@@ -354,11 +300,9 @@ class NotificationService {
   // حذف جميع الإشعارات المقروءة
   async deleteReadNotifications(userId: number) {
     try {
-      const result = await Notification.deleteMany({
-        where: { userId, isRead: true },
-      });
+      const result = await Notification.deleteMany({ userId, isRead: true });
 
-      return { success: true, deletedCount: result };
+      return { success: true, deletedCount: result.deletedCount };
     } catch (error) {
       console.error('Error deleting read notifications:', error);
       throw error;
@@ -368,9 +312,7 @@ class NotificationService {
   // الحصول على عدد الإشعارات غير المقروءة
   async getUnreadCount(userId: number) {
     try {
-      const count = await Notification.countDocuments({
-        where: { userId, isRead: false },
-      });
+      const count = await Notification.countDocuments({ userId, isRead: false });
 
       return count;
     } catch (error) {

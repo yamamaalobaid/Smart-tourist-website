@@ -11,6 +11,7 @@ import {
   addReview,
   updateReview,
   deleteReview,
+  addPlaceImage,
 } from '../controllers/placeController';
 import { protect, authorize } from '../middleware/auth';
 
@@ -24,6 +25,8 @@ router.route('/:id')
   .get(getPlaceById)
   .put(protect, authorize('admin'), updatePlace)
   .delete(protect, authorize('admin'), deletePlace);
+
+router.post('/:id/images', protect, addPlaceImage);
 
 // Favorites routes
 router.post('/:id/favorites', protect, addToFavorites);

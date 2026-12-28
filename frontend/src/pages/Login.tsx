@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Mail, Lock, AlertCircle, MapPin, ArrowRight, Shield, Globe } from 'lucide-react';
+import { Mail, Lock, AlertCircle, MapPin, ArrowRight } from 'lucide-react';
 
 export default function Login() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { setAuth } = useAuthStore();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -26,8 +27,11 @@ export default function Login() {
       
       if (user.role === 'admin') {
         navigate('/admin');
+      } else if (user.role === 'business_owner') {
+        navigate('/provider');
       } else {
-        navigate('/');
+        const from = (location.state as { from?: string } | null)?.from;
+        navigate(from && from !== '/login' ? from : '/');
       }
     } catch (err: any) {
       setError(err.response?.data?.message || 'حدث خطأ في تسجيل الدخول. يرجى التحقق من البيانات.');
@@ -102,7 +106,7 @@ export default function Login() {
           <div className="space-y-2">
             <div className="flex justify-between items-center ml-1">
                <label className="text-[10px] uppercase tracking-widest text-gray-500 font-bold">كلمة المرور</label>
-               <Link to="#" className="text-[10px] text-accent hover:text-white transition-colors uppercase font-bold tracking-widest">نسيت كلمة المرور؟</Link>
+               <Link to="/forgot-password" className="text-[10px] text-accent hover:text-white transition-colors uppercase font-bold tracking-widest">نسيت كلمة المرور؟</Link>
             </div>
             <div className="relative group">
               <Lock className="absolute left-4 top-4 text-gray-500 group-focus-within:text-accent transition-colors" size={18} />
@@ -133,24 +137,7 @@ export default function Login() {
           </button>
         </form>
 
-        <div className="my-10 flex items-center gap-4">
-           <div className="h-px bg-white/10 flex-1" />
-           <span className="text-[10px] text-gray-600 font-bold uppercase tracking-widest text-center min-w-[80px]">أو المتابعة عبر</span>
-           <div className="h-px bg-white/10 flex-1" />
-        </div>
-
-        <div className="flex gap-4 mb-10">
-           <button className="flex-1 py-4 bg-white/5 border border-white/10 rounded-2xl flex items-center justify-center gap-2 hover:bg-white/10 transition-all font-bold text-sm">
-              <Globe size={18} />
-              Google
-           </button>
-           <button className="flex-1 py-4 bg-white/5 border border-white/10 rounded-2xl flex items-center justify-center gap-2 hover:bg-white/10 transition-all font-bold text-sm">
-              <Shield size={18} />
-              GitHub
-           </button>
-        </div>
-
-        <p className="text-center text-sm text-gray-500 font-light">
+        <p className="mt-10 text-center text-sm text-gray-500 font-light">
           ليس لديك حساب؟{' '}
           <Link to="/register" className="text-accent font-bold hover:text-white transition-all underline underline-offset-4 decoration-accent/30 hover:decoration-accent">
             ابدأ رحلتك الآن

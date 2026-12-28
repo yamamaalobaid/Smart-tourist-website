@@ -22,7 +22,7 @@ export default function AdminEditUser() {
       const response = await apiClient.get(`/admin/users`);
       const users = response.data.data || response.data;
       const user = users.find((u: any) => u._id === id || u.id === id);
-      if (user) setFormData(user);
+      if (user) setFormData({ ...user, isActive: user.isActive !== false });
       else setError('المستخدم غير موجود');
     } catch (err) {
       setError('فشل في تحميل بيانات المستخدم');
@@ -118,10 +118,15 @@ export default function AdminEditUser() {
                  </select>
                </div>
                <div className="space-y-2">
-                 <label className="text-xs text-gray-500 uppercase tracking-wider pr-1">حالة الحساب</label>
+                 <label className="text-xs text-gray-500 uppercase tracking-wider pr-1">حالة التحقق من البريد</label>
                  <div className="flex items-center gap-3 h-[52px]">
                    <input type="checkbox" id="isVerified" name="isVerified" checked={formData.isVerified} onChange={(e) => setFormData((prev:any) => ({...prev, isVerified: e.target.checked}))} className="w-6 h-6 accent-accent" />
-                   <label htmlFor="isVerified" className="text-sm">حساب فاعل ومؤكد</label>
+                   <label htmlFor="isVerified" className="text-sm">البريد الإلكتروني موثق</label>
+                 </div>
+                 <label className="mt-4 block text-xs text-gray-500 uppercase tracking-wider pr-1">تفعيل الحساب</label>
+                 <div className="flex items-center gap-3 h-[52px]">
+                   <input type="checkbox" id="isActive" name="isActive" checked={formData.isActive !== false} onChange={(e) => setFormData((prev:any) => ({...prev, isActive: e.target.checked}))} className="w-6 h-6 accent-accent" />
+                   <label htmlFor="isActive" className="text-sm">السماح للمستخدم بتسجيل الدخول واستخدام النظام</label>
                  </div>
                </div>
             </div>

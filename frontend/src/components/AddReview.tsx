@@ -16,6 +16,8 @@ export default function AddReview({ placeId, onReviewAdded }: ReviewProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [imageData, setImageData] = useState('');
+  const [imageError, setImageError] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -29,11 +31,19 @@ export default function AddReview({ placeId, onReviewAdded }: ReviewProps) {
         commentAr,
         commentEn,
       });
+      if (imageData) {
+        await apiClient.post(`/places/${placeId}/images`, {
+          imageUrl: imageData,
+          captionAr: 'صورة يرفعها زائر',
+          captionEn: 'Visitor photo',
+        });
+      }
 
       setSuccess('تم إضافة مراجعتك بنجاح! شكراً لك.');
       setRating(5);
       setCommentAr('');
       setCommentEn('');
+      setImageData('');
 
       if (onReviewAdded) {
         setTimeout(onReviewAdded, 1500);
@@ -161,14 +171,30 @@ export default function AddReview({ placeId, onReviewAdded }: ReviewProps) {
               )}
            </button>
            
-           <button
-             type="button"
-             className="px-8 py-5 bg-white/5 border border-white/10 text-white rounded-2xl hover:bg-white/10 transition-all font-bold flex items-center justify-center gap-2"
-           >
+           <label className="cursor-pointer px-8 py-5 bg-white/5 border border-white/10 text-white rounded-2xl hover:bg-white/10 transition-all font-bold flex items-center justify-center gap-2">
               <ImageIcon size={20} />
-              <span>إضافة صور (UGC)</span>
-           </button>
+              <span>{imageData ? 'تم اختيار الصورة' : 'إضافة صور (UGC)'}</span>
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                className="hidden"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  setImageError('');
+                  if (!file) return;
+                  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 6 * 1024 * 1024) {
+                    setImageError('اختر صورة PNG أو JPEG أو WebP بحجم لا يتجاوز 6 ميغابايت');
+                    return;
+                  }
+                  const reader = new FileReader();
+                  reader.onload = () => setImageData(String(reader.result || ''));
+                  reader.onerror = () => setImageError('تعذر قراءة الصورة');
+                  reader.readAsDataURL(file);
+                }}
+              />
+           </label>
         </div>
+        {imageError && <p className="text-sm text-red-300">{imageError}</p>}
       </form>
     </motion.div>
   );

@@ -8,8 +8,9 @@ export interface User {
   phone?: string;
   language?: string;
   isVerified?: boolean;
+  isActive?: boolean;
   avatarUrl?: string;
-  role: 'user' | 'admin';
+  role: 'user' | 'admin' | 'business_owner';
 }
 
 export interface AuthResponse {
@@ -106,23 +107,6 @@ export const authService = {
     const response = await apiClient.post<{ success: boolean; message: string }>(
       `/auth/reset-password/${token}`,
       { password }
-    );
-    return response.data;
-  },
-
-  // Verify email
-  verifyEmail: async (token: string): Promise<{ success: boolean; message: string; user: User }> => {
-    const response = await apiClient.post<{ success: boolean; message: string; user: User }>(
-      `/auth/verify-email/${token}`
-    );
-    return response.data;
-  },
-
-  // Resend verification email
-  resendVerification: async (email: string): Promise<{ success: boolean; message: string }> => {
-    const response = await apiClient.post<{ success: boolean; message: string }>(
-      '/auth/resend-verification',
-      { email }
     );
     return response.data;
   },

@@ -5,8 +5,6 @@ import {
   getMe,
   forgotPassword,
   resetPassword,
-  verifyEmail,
-  resendVerification,
   updateProfile,
   changePassword,
   logout,
@@ -21,8 +19,6 @@ router.post('/register', register);
 router.post('/login', login);
 router.post('/forgot-password', forgotPassword);
 router.post('/reset-password/:token', resetPassword);
-router.post('/verify-email/:token', verifyEmail);
-router.post('/resend-verification', resendVerification);
 
 // Protected routes
 router.get('/me', protect, getMe);
