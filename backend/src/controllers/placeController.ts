@@ -51,6 +51,7 @@ export const getPlaces = async (req: Request, res: Response) => {
     const approvedBusinesses = await Business.find({ status: 'approved', isVerified: true }).select('_id').lean();
     const filter: any = {
       isActive: { $ne: false },
+      ...(process.env.NODE_ENV === 'production' ? { isDemoData: { $ne: true } } : {}),
       $and: [{
         $or: [
           {
@@ -178,6 +179,7 @@ export const getPlaceById = async (req: Request, res: Response) => {
     const place = await Place.findOne({
       _id: id,
       isActive: { $ne: false },
+      ...(process.env.NODE_ENV === 'production' ? { isDemoData: { $ne: true } } : {}),
       $or: [
         {
           isProviderBusiness: { $ne: true },
@@ -217,6 +219,7 @@ export const getPlaceById = async (req: Request, res: Response) => {
       _id: { $ne: id },
       category: place.category,
       isActive: true,
+      ...(process.env.NODE_ENV === 'production' ? { isDemoData: { $ne: true } } : {}),
       $or: [{ dataVerificationStatus: 'verified' }, { isAdminManaged: true }],
     }).sort({ averageRating: -1 }).limit(4).lean();
 

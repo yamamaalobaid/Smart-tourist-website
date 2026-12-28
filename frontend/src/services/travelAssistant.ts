@@ -28,6 +28,16 @@ export interface ShoppingItem {
   };
 }
 
+export interface ShoppingOrderItem {
+  productId: string;
+  quantity: number;
+  customizations?: {
+    finish?: string;
+    size?: string;
+    engraving?: string;
+  };
+}
+
 export interface TransportOption {
   provider: string;
   eta: string;
@@ -46,6 +56,7 @@ export interface HealthFacility {
 
 export interface MedicationSchedule {
   id: string;
+  _id?: string;
   userId: number;
   medicationName: string;
   dosage: string;
@@ -71,7 +82,7 @@ export interface LuggageRequest {
 export interface ServiceRequest {
   id: string;
   requestType: 'shopping' | 'transport' | 'luggage';
-  status: string;
+  status: 'pending' | 'quoted' | 'confirmed' | 'completed' | 'cancelled' | string;
   details: Record<string, unknown>;
   createdAt: string;
   updatedAt?: string;
@@ -127,15 +138,13 @@ export const travelAssistantService = {
     return response.data.data;
   },
 
-  airportPickupOrder: async (data: {
-    products: string[];
-    pickupAirport: string;
-    hotel: string;
-    providerId?: string;
-    shopName?: string;
-    customizations?: Record<string, string | number | undefined>;
+  createShoppingOrder: async (data: {
+    providerId: string;
+    items: ShoppingOrderItem[];
+    deliveryLocation: string;
+    deliveryInstructions?: string;
   }): Promise<any> => {
-    const response = await apiClient.post('/utility/shopping/airport-pickup', data);
+    const response = await apiClient.post('/utility/shopping/orders', data);
     return response.data;
   },
 
@@ -178,6 +187,20 @@ export const travelAssistantService = {
     return response.data.data;
   },
 
+  updateMedicationSchedule: async (id: string, data: {
+    medicationName: string;
+    dosage: string;
+    schedule: any;
+    timezone?: string;
+  }): Promise<MedicationSchedule> => {
+    const response = await apiClient.put(`/utility/health/medications/${id}`, data);
+    return response.data.data;
+  },
+
+  deleteMedicationSchedule: async (id: string): Promise<void> => {
+    await apiClient.delete(`/utility/health/medications/${id}`);
+  },
+
   getRequiredVaccinations: async (destination?: string): Promise<Vaccination[]> => {
     const response = await apiClient.get('/utility/health/vaccines', {
       params: { dest: destination },
@@ -212,6 +235,11 @@ export const travelAssistantService = {
 
   cancelServiceRequest: async (id: string): Promise<ServiceRequest> => {
     const response = await apiClient.patch(`/utility/requests/${id}/cancel`);
+    return response.data.data;
+  },
+
+  respondToShoppingQuote: async (id: string, accepted: boolean): Promise<ServiceRequest> => {
+    const response = await apiClient.patch(`/utility/shopping/orders/${id}/quote-response`, { accepted });
     return response.data.data;
   },
 

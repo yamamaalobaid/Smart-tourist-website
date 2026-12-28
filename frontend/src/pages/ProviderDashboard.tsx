@@ -9,7 +9,7 @@ const empty = {
   nameAr: '', nameEn: '', category: 'hotel', descriptionAr: '', descriptionEn: '',
   addressAr: '', addressEn: '', phone: '', email: '', website: '',
   paymentQrImage: '',
-  serviceDetails: { primary: '', price: '', availability: '', cancellationPolicy: '', terms: '', catalog: [] as any[] },
+  serviceDetails: { primary: '', price: '', availability: '', cancellationPolicy: '', terms: '', catalog: [] as any[], deliveryLocations: [] as string[] },
 };
 
 export default function ProviderDashboard() {
@@ -21,6 +21,8 @@ export default function ProviderDashboard() {
   const [bookings, setBookings] = useState<any[]>([]);
   const [shoppingRequests, setShoppingRequests] = useState<any[]>([]);
   const [shoppingMessages, setShoppingMessages] = useState<Record<string, string>>({});
+  const [shoppingQuotes, setShoppingQuotes] = useState<Record<string, string>>({});
+  const [deliveryLocationsText, setDeliveryLocationsText] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -39,7 +41,14 @@ export default function ProviderDashboard() {
         apiClient.get('/business/service-requests'),
       ]).then(([b, r, shopping]) => {
         if (!active) return;
-        if (b.data.data) { setBusiness(b.data.data); setPaymentQrImage(b.data.data.paymentQrImage || ''); setForm({ ...empty, ...b.data.data, serviceDetails: { ...empty.serviceDetails, ...(b.data.data.serviceDetails || {}) } }); }
+        if (b.data.data) {
+          setBusiness(b.data.data);
+          setPaymentQrImage(b.data.data.paymentQrImage || '');
+          setForm({ ...empty, ...b.data.data, serviceDetails: { ...empty.serviceDetails, ...(b.data.data.serviceDetails || {}) } });
+          setDeliveryLocationsText(Array.isArray(b.data.data.serviceDetails?.deliveryLocations)
+            ? b.data.data.serviceDetails.deliveryLocations.join('\n')
+            : '');
+        }
         setBookings(r.data.data || []);
         setShoppingRequests(shopping.data.data || []);
       }).catch((err) => {
@@ -49,22 +58,35 @@ export default function ProviderDashboard() {
       });
     };
     refresh();
-    const interval = window.setInterval(refresh, 15000);
+    const interval = tab === 'profile' ? undefined : window.setInterval(refresh, 15000);
     const handleVisibility = () => {
-      if (document.visibilityState === 'visible') refresh();
+      if (tab !== 'profile' && document.visibilityState === 'visible') refresh();
     };
     document.addEventListener('visibilitychange', handleVisibility);
     return () => {
       active = false;
-      window.clearInterval(interval);
+      if (interval) window.clearInterval(interval);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [user, navigate]);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const deliveryLocations = deliveryLocationsText
+      .split(/\r?\n/)
+      .map((location) => location.trim())
+      .filter(Boolean);
+    if (deliveryLocations.length > 30 || deliveryLocations.some((location) => location.length > 150)) {
+      setError('أضف حتى 30 نقطة توصيل، على ألا يتجاوز اسم النقطة 150 حرفاً.');
+      return;
+    }
     try {
-      const response = await apiClient.patch('/business/profile', { ...form, paymentQrImage });
-      setBusiness(response.data.data); setMessage('تم حفظ بيانات المشروع بنجاح.');
+      const response = await apiClient.patch('/business/profile', {
+        ...form,
+        serviceDetails: { ...form.serviceDetails, deliveryLocations },
+        paymentQrImage,
+      });
+      setBusiness(response.data.data);
+      setMessage('تم حفظ بيانات المشروع بنجاح.');
     } catch (err: any) { setError(err.response?.data?.message || 'تعذر حفظ البيانات.'); }
   };
   const updateBooking = async (id: string, status: string, serviceStatus?: string, totalAmount?: number, providerMessage?: string) => {
@@ -81,14 +103,18 @@ export default function ProviderDashboard() {
     } catch (err: any) { setError(err.response?.data?.message || 'تعذر التحقق من الحوالة.'); }
   };
 
-  const updateShoppingRequest = async (id: string, status: 'confirmed' | 'cancelled' | 'completed') => {
+  const updateShoppingRequest = async (id: string, status: 'quoted' | 'cancelled' | 'completed', quotedTotal?: number) => {
     const providerMessage = shoppingMessages[id] || '';
     if (status === 'cancelled' && !providerMessage.trim()) {
       setError('اكتب سبب الرفض قبل إلغاء طلب التسوق.');
       return;
     }
+    if (status === 'quoted' && (!Number.isFinite(quotedTotal) || Number(quotedTotal) <= 0)) {
+      setError('أدخل السعر الإجمالي بالليرة السورية قبل إرسال العرض.');
+      return;
+    }
     try {
-      const response = await apiClient.patch(`/business/service-requests/${id}`, { status, providerMessage });
+      const response = await apiClient.patch(`/business/service-requests/${id}`, { status, providerMessage, quotedTotal });
       setShoppingRequests((current) => current.map((request) => request._id === id ? response.data.data : request));
       setMessage(status === 'cancelled' ? 'تم رفض الطلب وإرسال السبب للمستخدم.' : 'تم تحديث طلب التسوق بنجاح.');
     } catch (err: any) {
@@ -174,38 +200,80 @@ export default function ProviderDashboard() {
                     <div>
                       <p className="font-bold">{request.userId?.firstName || 'زبون'} {request.userId?.lastName || ''}</p>
                       <p className="mt-2 text-sm text-gray-400">
-                        {(request.details?.products || []).join('، ') || 'طلب تسوق'}
+                        {Array.isArray(request.details?.items)
+                          ? request.details.items.map((item: any) => `${item.productName} × ${item.quantity}`).join('، ')
+                          : (request.details?.products || []).join('، ') || 'طلب تسوق'}
                       </p>
                       <p className="mt-1 text-xs text-gray-500">
-                        الاستلام: {String(request.details?.pickupAirport || 'غير محدد')} · الإقامة: {String(request.details?.hotel || 'غير محدد')}
+                        نقطة التوصيل: {String(request.details?.deliveryLocation || 'غير محددة')}
                       </p>
-                      {request.details?.customizations && (
+                      {Array.isArray(request.details?.items) && request.details.items.some((item: any) => Object.keys(item.customizations || {}).length > 0) && (
                         <div className="mt-3 flex flex-wrap gap-2">
-                          {Object.entries(request.details.customizations).map(([key, value]) => (
-                            <span key={key} className="rounded-lg bg-accent/10 px-3 py-2 text-xs text-accent">
-                              {key === 'finish' ? 'التشطيب' : key === 'size' ? 'المقاس' : key === 'engraving' ? 'النقش' : key === 'productName' ? 'المنتج' : key}: {String(value)}
+                          {request.details.items.flatMap((item: any) => Object.entries(item.customizations || {}).map(([key, value]) => (
+                            <span key={`${item.productId}-${key}`} className="rounded-lg bg-accent/10 px-3 py-2 text-xs text-accent">
+                              {item.productName} · {key === 'finish' ? 'التشطيب' : key === 'size' ? 'المقاس' : 'النقش'}: {String(value)}
                             </span>
-                          ))}
+                          )))}
                         </div>
+                      )}
+                      {request.details?.deliveryInstructions && (
+                        <p className="mt-2 text-sm text-gray-400">ملاحظات التوصيل: {request.details.deliveryInstructions}</p>
+                      )}
+                      {request.details?.quotedTotal && (
+                        <p className="mt-2 font-bold text-accent">السعر الإجمالي: {Number(request.details.quotedTotal).toLocaleString('ar-SY')} ل.س</p>
                       )}
                     </div>
                     <span className="rounded-full bg-white/10 px-3 py-1 text-xs">
-                      {request.status === 'confirmed' ? 'مقبول' : request.status === 'cancelled' ? 'مرفوض' : request.status === 'completed' ? 'مكتمل' : 'بانتظار المراجعة'}
+                      {request.status === 'quoted' ? 'بانتظار موافقة العميل' : request.status === 'confirmed' ? 'بانتظار التوصيل' : request.status === 'cancelled' ? 'ملغى' : request.status === 'completed' ? 'تم التوصيل' : 'بانتظار المراجعة'}
                     </span>
                   </div>
                   {request.status === 'pending' && (
                     <div className="mt-4 grid gap-3 md:grid-cols-[1fr_auto_auto]">
+                      <input
+                        type="number"
+                        min="1"
+                        value={shoppingQuotes[request._id] || ''}
+                        onChange={(e) => setShoppingQuotes((current) => ({ ...current, [request._id]: e.target.value }))}
+                        placeholder="السعر الإجمالي (ل.س)"
+                        aria-label="السعر الإجمالي لطلب المتجر"
+                        className="rounded-xl border border-white/10 bg-black/20 p-3 text-sm"
+                      />
                       <textarea
                         value={shoppingMessages[request._id] || ''}
                         onChange={(e) => setShoppingMessages((current) => ({ ...current, [request._id]: e.target.value }))}
-                        placeholder="رسالة للمستخدم عند القبول أو سبب الرفض..."
+                        placeholder="تفاصيل العرض أو سبب الرفض..."
                         className="min-h-20 rounded-xl border border-white/10 bg-black/20 p-3 text-sm"
                       />
-                      <button type="button" onClick={() => updateShoppingRequest(request._id, 'confirmed')} className="rounded-xl bg-green-500/15 px-4 py-3 text-sm font-bold text-green-300">
-                        قبول الطلب
+                      <button type="button" onClick={() => updateShoppingRequest(request._id, 'quoted', Number(shoppingQuotes[request._id]))} className="rounded-xl bg-green-500/15 px-4 py-3 text-sm font-bold text-green-300">
+                        إرسال عرض السعر
                       </button>
                       <button type="button" onClick={() => updateShoppingRequest(request._id, 'cancelled')} className="rounded-xl bg-red-500/15 px-4 py-3 text-sm font-bold text-red-300">
                         رفض الطلب
+                      </button>
+                    </div>
+                  )}
+                  {request.status === 'confirmed' && (
+                    <div className="mt-4 flex flex-wrap items-start gap-3">
+                      <textarea
+                        value={shoppingMessages[request._id] || ''}
+                        onChange={(e) => setShoppingMessages((current) => ({ ...current, [request._id]: e.target.value }))}
+                        placeholder="رسالة للعميل أو سبب إلغاء الطلب..."
+                        aria-label="رسالة عن طلب التوصيل"
+                        className="min-h-20 w-full max-w-md rounded-xl border border-white/10 bg-black/20 p-3 text-sm"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => updateShoppingRequest(request._id, 'completed')}
+                        className="rounded-xl bg-green-500/15 px-4 py-3 text-sm font-bold text-green-300"
+                      >
+                        تأكيد التوصيل
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => updateShoppingRequest(request._id, 'cancelled')}
+                        className="rounded-xl bg-red-500/15 px-4 py-3 text-sm font-bold text-red-300"
+                      >
+                        إلغاء الطلب
                       </button>
                     </div>
                   )}
@@ -329,6 +397,14 @@ export default function ProviderDashboard() {
           <textarea value={form.serviceDetails?.terms || ''} onChange={(e) => setForm({ ...form, serviceDetails: { ...form.serviceDetails, terms: e.target.value } })} placeholder="الشروط والتعليمات قبل الطلب" className="min-h-24 rounded-xl border border-accent/30 bg-black/20 p-3 md:col-span-2" />
           {business?.category === 'shop' && (
             <div className="md:col-span-2">
+              <label className="mb-2 block text-sm font-bold text-accent">نقاط التوصيل المتاحة</label>
+              <p className="mb-3 text-xs leading-5 text-gray-400">أضف نقطة واحدة في كل سطر. سيختار العميل من هذه النقاط فقط.</p>
+              <textarea
+                value={deliveryLocationsText}
+                onChange={(e) => setDeliveryLocationsText(e.target.value)}
+                placeholder={'مثال: فندق ...، بهو الاستقبال\nمثال: نقطة استلام المتجر'}
+                className="mb-5 min-h-28 w-full rounded-xl border border-accent/30 bg-black/20 p-3"
+              />
               <label className="mb-2 block text-sm font-bold text-accent">كتالوج المتجر (JSON قابل للتعديل)</label>
               <p className="mb-3 text-xs leading-5 text-gray-400">
                 لا تظهر صورة المنتج إلا عند إضافة رابط صورة فعلية مطابقة للمنتج مع الحقل "imageIsActual": true.

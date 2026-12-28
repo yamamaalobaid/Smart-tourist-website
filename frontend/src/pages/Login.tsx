@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Mail, Lock, AlertCircle, MapPin, ArrowRight } from 'lucide-react';
 
 export default function Login() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { setAuth } = useAuthStore();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -29,7 +30,8 @@ export default function Login() {
       } else if (user.role === 'business_owner') {
         navigate('/provider');
       } else {
-        navigate('/');
+        const from = (location.state as { from?: string } | null)?.from;
+        navigate(from && from !== '/login' ? from : '/');
       }
     } catch (err: any) {
       setError(err.response?.data?.message || 'حدث خطأ في تسجيل الدخول. يرجى التحقق من البيانات.');

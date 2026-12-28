@@ -85,122 +85,10 @@ const providers = [
     paymentApp: 'الفؤاد',
     demoAccount: '963966112440',
   },
-  {
-    email: 'market.damascus@example.com',
-    nameAr: 'متجر تجريبي للإكسسوارات الدمشقية',
-    nameEn: 'Demo Damascene Accessories Shop',
-    category: 'shop',
-    phone: '+963 11 225 8877',
-    addressAr: 'الشارع المستقيم، باب توما، دمشق',
-    addressEn: 'Straight Street, Bab Touma, Damascus',
-    paymentApp: 'القدموس',
-    demoAccount: '963112258877',
-  },
-  {
-    email: 'oldcity.market@example.com',
-    nameAr: 'متجر تجريبي للهدايا والتحف',
-    nameEn: 'Demo Gifts and Souvenirs Shop',
-    category: 'shop',
-    phone: '+963 11 226 9911',
-    addressAr: 'سوق المرادية، نهاية سوق الحميدية، دمشق القديمة',
-    addressEn: 'Souq Al-Muradiyya, end of Al-Hamidiyah Souq, Old Damascus',
-    paymentApp: 'Sham Cash',
-    demoAccount: '963112269911',
-  },
-  {
-    email: 'handcraft.damascus@example.com',
-    nameAr: 'متجر تجريبي للمجوهرات الفضية والنقش',
-    nameEn: 'Demo Silver Jewelry and Engraving Shop',
-    category: 'shop',
-    phone: '+963 11 227 3311',
-    addressAr: 'باب توما، شارع التلة الفضية، دمشق',
-    addressEn: 'Bab Touma, Talea Al-Fadda Avenue, Damascus',
-    paymentApp: 'الفؤاد',
-    demoAccount: '963112273311',
-  },
 ];
-
-const shopCatalog = (email: string) => {
-  if (email === 'market.damascus@example.com') {
-    return [
-      {
-        id: 'damascus-accessory-set',
-        nameAr: 'طقم إكسسوارات دمشقي',
-        nameEn: 'Damascus accessory set',
-        descriptionAr: 'أسورة وأقراط بتصميم دمشقي مستوحى من الأرابسك.',
-        descriptionEn: 'Bracelet and earrings with Damascene arabesque motifs.',
-        price: 85000,
-        available: true,
-        options: { colors: ['ذهبي', 'فضي', 'نحاسي'], customization: false },
-      },
-      {
-        id: 'damascus-bracelet',
-        nameAr: 'سوار دمشقي مطلي',
-        nameEn: 'Damascene plated bracelet',
-        descriptionAr: 'سوار يومي بخامة خفيفة وتفاصيل تراثية.',
-        descriptionEn: 'Lightweight everyday bracelet with traditional details.',
-        price: 42000,
-        available: true,
-        options: { colors: ['ذهبي', 'فضي'], customization: false },
-      },
-    ];
-  }
-  if (email === 'oldcity.market@example.com') {
-    return [
-      {
-        id: 'damascus-gift-box',
-        nameAr: 'صندوق هدايا دمشقي',
-        nameEn: 'Damascus gift box',
-        descriptionAr: 'صندوق يجمع مقتنيات صغيرة وصابوناً ومذكرة بإلهام دمشقي.',
-        descriptionEn: 'A gift box with small Damascene souvenirs, soap, and a notebook.',
-        price: 65000,
-        available: true,
-        options: { colors: ['كحلي', 'ذهبي', 'أخضر'], customization: true, engravingLabel: 'الاسم أو عبارة الهدايا' },
-      },
-      {
-        id: 'damascus-souvenir-plaque',
-        nameAr: 'لوحة تذكارية للجامع الأموي',
-        nameEn: 'Umayyad Mosque souvenir plaque',
-        descriptionAr: 'لوحة صغيرة من حرم الجامع الأموي بعبارة قابلة للطباعة.',
-        descriptionEn: 'Small souvenir plaque inspired by the Umayyad Mosque.',
-        price: 38000,
-        available: true,
-        options: { colors: ['كحلي', 'أبيض', 'بني'], customization: true, engravingLabel: 'العبارة المراد كتابتها' },
-      },
-    ];
-  }
-  return [
-    {
-      id: 'silver-damascus-pendant',
-      nameAr: 'قلادة فضية بنقش دمشقي',
-      nameEn: 'Silver pendant with Damascene engraving',
-      descriptionAr: 'قلادة فضية بلون فضي أو ذهبي مع إمكانية نقش اسم أو عبارة قصيرة.',
-      descriptionEn: 'Silver pendant with silver or gold finish and short engraving option.',
-      price: 95000,
-      available: true,
-      options: { colors: ['فضي', 'ذهبي'], customization: true, engravingLabel: 'الاسم المراد نحته على الفضة' },
-    },
-    {
-      id: 'silver-damascus-ring',
-      nameAr: 'خاتم فضة نقشة دمشقي',
-      nameEn: 'Silver Damascene ring',
-      descriptionAr: 'خاتم فضة بتصميم عربي ومقاسات قابلة للتأكيد مع المزود.',
-      descriptionEn: 'Arabesque silver ring with size confirmed by the provider.',
-      price: 78000,
-      available: true,
-      options: { colors: ['فضي', 'ذهبي'], sizes: ['US 5', 'US 6', 'US 7', 'US 8', 'US 9'], customization: true, engravingLabel: 'النقش الداخلي للخاتم' },
-    },
-  ];
-};
 
 const password = 'DemoProvider!2026';
 const getProviderDescription = (provider: typeof providers[number]) => {
-  const shopDescriptions: Record<string, string> = {
-    'market.damascus@example.com': 'كتالوج تجريبي لإكسسوارات مستوحاة من الحرف الدمشقية.',
-    'oldcity.market@example.com': 'كتالوج تجريبي للهدايا والتحف التذكارية.',
-    'handcraft.damascus@example.com': 'كتالوج تجريبي للمجوهرات الفضية وخيارات النقش.',
-  };
-  if (shopDescriptions[provider.email]) return shopDescriptions[provider.email];
   if (provider.category === 'hotel') return 'غرف فردية ومزدوجة، إفطار وواي فاي';
   if (provider.category === 'restaurant') return 'مطبخ دمشقي، مشاوي وحلويات ووجبات عائلية';
   if (provider.category === 'taxi') return 'تنقل داخل دمشق والمطارات والوجهات القريبة';
@@ -216,6 +104,9 @@ const oldDemoEmails = [
 ];
 
 async function main() {
+  if (process.env.ALLOW_DEMO_PROVIDER_SEEDING !== 'true') {
+    throw new Error('Set ALLOW_DEMO_PROVIDER_SEEDING=true to create development-only sample providers.');
+  }
   if (process.env.NODE_ENV === 'production') {
     throw new Error('Demo provider accounts cannot be created in production.');
   }
@@ -235,7 +126,6 @@ async function main() {
 
   const created: string[] = [];
   for (const provider of providers) {
-    const catalog = provider.category === 'shop' ? shopCatalog(provider.email) : [];
     const primaryDescription = getProviderDescription(provider);
     const paymentPayload = [
       'حساب دفع تجريبي',
@@ -293,7 +183,6 @@ async function main() {
             paymentApp: provider.paymentApp,
             paymentAccount: provider.demoAccount,
             paymentNote: 'بيانات تجريبية للاختبار فقط — المزود يحدد رمز الحوالة بعد التأكيد',
-            catalog,
           },
           paymentQrImage,
           status: 'approved',
@@ -332,7 +221,6 @@ async function main() {
           paymentApp: provider.paymentApp,
           paymentAccount: provider.demoAccount,
           paymentNote: 'بيانات تجريبية للاختبار فقط',
-          catalog,
         },
         paymentQrImage,
       });
@@ -360,7 +248,6 @@ async function main() {
         paymentApp: provider.paymentApp,
         paymentAccount: provider.demoAccount,
         paymentNote: 'بيانات تجريبية للاختبار فقط',
-        catalog,
       };
       place.paymentQrImage = paymentQrImage;
       await place.save();

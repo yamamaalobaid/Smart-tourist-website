@@ -147,7 +147,7 @@ const landmarks = [
     category: 'historic', addressAr: 'المدينة القديمة، دمشق', addressEn: 'Old Damascus, Damascus',
     latitude: 33.5113, longitude: 36.3008,
     sourceUrl: 'https://en.wikipedia.org/wiki/Citadel_of_Damascus',
-    featuredImage: 'https://upload.wikimedia.org/wikipedia/commons/2/2c/Damaskus4.jpg',
+    featuredImage: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f8/Damascus_Citadel_western_wall_right_7926.jpg/1280px-Damascus_Citadel_western_wall_right_7926.jpg',
   },
   {
     nameAr: 'قصر العظم', nameEn: 'Azm Palace',
@@ -155,6 +155,8 @@ const landmarks = [
     descriptionEn: 'An Ottoman-era palace in Old Damascus housing a museum of Damascene life and culture.',
     category: 'museum', addressAr: 'سوق البزورية، دمشق', addressEn: 'Al-Buzuriyah Souq, Damascus',
     latitude: 33.5106, longitude: 36.3062,
+    openingHours: '09:00-17:00',
+    entryFee: 150,
     sourceUrl: 'https://en.wikipedia.org/wiki/Azm_Palace',
     featuredImage: 'https://upload.wikimedia.org/wikipedia/commons/f/f5/Azem_Palace_02.jpg',
   },
@@ -228,7 +230,7 @@ const landmarks = [
     category: 'historic', addressAr: 'ساحة المرجة، دمشق', addressEn: 'Marjeh Square, Damascus',
     latitude: 33.5131, longitude: 36.2976,
     sourceUrl: 'https://en.wikipedia.org/wiki/Marjeh_Square',
-    featuredImage: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/08/Syria%2C_Damascus%2C_Town_square_in_Damascus.jpg/1280px-Syria%2C_Damascus%2C_Town_square_in_Damascus.jpg',
+    featuredImage: '/images/marjeh-current.webp',
   },
   {
     nameAr: 'مكتب أنبر', nameEn: 'Maktab Anbar',
@@ -257,13 +259,31 @@ const landmarks = [
     sourceUrl: 'https://en.wikipedia.org/wiki/Hejaz_Railway',
     featuredImage: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/64/Damascus-Hejaz_station.jpg/1280px-Damascus-Hejaz_station.jpg',
   },
+  {
+    nameAr: 'خان أسعد باشا', nameEn: 'Khan Asad Pasha',
+    descriptionAr: 'أحد أجمل وأكبر الخانات العثمانية في دمشق، استخدم مركزاً للتجارة والفعاليات الثقافية.',
+    descriptionEn: 'One of Damascus’s largest and finest Ottoman khans, used for trade and cultural events.',
+    category: 'historic', addressAr: 'سوق البزورية، دمشق القديمة', addressEn: 'Al-Buzuriyah Market, Old Damascus',
+    latitude: 33.5104, longitude: 36.3062,
+    sourceUrl: 'https://en.wikipedia.org/wiki/Khan_As%27ad_Pasha',
+    featuredImage: 'https://upload.wikimedia.org/wikipedia/commons/3/39/Khan_Asad_Pasha%2C_Damascus.jpg',
+  },
+  {
+    nameAr: 'شارع المستقيم', nameEn: 'Straight Street',
+    descriptionAr: 'شارع روماني تاريخي طويل يمر عبر دمشق القديمة ويربط معالمها القديمة.',
+    descriptionEn: 'A historic Roman street crossing Old Damascus and connecting major heritage sites.',
+    category: 'historic', addressAr: 'دمشق القديمة، دمشق', addressEn: 'Old Damascus, Damascus',
+    latitude: 33.5095, longitude: 36.3111,
+    sourceUrl: 'https://en.wikipedia.org/wiki/Straight_Street',
+    featuredImage: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b2/Bab_Sharqi_Street%2C_Damascus.jpg/1280px-Bab_Sharqi_Street%2C_Damascus.jpg',
+  },
 ];
 
 async function main() {
   const mongoUri = process.env.MONGO_URI || 'mongodb://localhost:27017/damascus_tour_guide';
   await mongoose.connect(mongoUri);
 
-  await Place.updateMany({}, {
+  await Place.updateMany({ category: { $ne: 'shop' } }, {
     $set: {
       dataVerificationStatus: 'unverified',
       dataVerifiedAt: null,
@@ -286,8 +306,8 @@ async function main() {
           addressEn: landmark.addressEn,
           latitude: landmark.latitude,
           longitude: landmark.longitude,
-          openingHours: undefined,
-          entryFee: undefined,
+          openingHours: landmark.openingHours,
+          entryFee: landmark.entryFee,
           isActive: true,
           bookingEnabled: false,
           averageRating: 0,
@@ -299,8 +319,6 @@ async function main() {
           featuredImage: landmark.featuredImage,
         },
         $unset: {
-          openingHours: '',
-          entryFee: '',
           contactPhone: '',
           contactEmail: '',
           website: '',
@@ -377,7 +395,7 @@ async function main() {
     {
       placeName: 'Umayyad Mosque',
       year: 1898,
-      currentImage: 'https://upload.wikimedia.org/wikipedia/commons/7/71/Mohammed_al-Bashir_at_Umayyad_Mosque.png',
+      currentImage: 'https://upload.wikimedia.org/wikipedia/commons/6/68/Syria%2C_Damascus%2C_The_Umayyad_Mosque.jpg',
       historicalImage: 'https://upload.wikimedia.org/wikipedia/commons/c/c7/1898_great_mosque_Damascus_BiblicalWorld_v12_no2.png',
       description: 'صورة حديثة موثقة للجامع الأموي وصورة أرشيفية تعود إلى عام 1898.',
       sourceUrl: 'https://commons.wikimedia.org/wiki/Category:Umayyad_Mosque',
@@ -385,7 +403,7 @@ async function main() {
     {
       placeName: 'Damascus Citadel',
       year: 1881,
-      currentImage: 'https://upload.wikimedia.org/wikipedia/commons/8/82/IMG_54_Citadel.jpg',
+      currentImage: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f8/Damascus_Citadel_western_wall_right_7926.jpg/1280px-Damascus_Citadel_western_wall_right_7926.jpg',
       historicalImage: 'https://upload.wikimedia.org/wikipedia/commons/b/b7/Citadel_of_Damascus_1881.jpg',
       description: 'صورة حديثة موثقة لقلعة دمشق وصورة أرشيفية تعود إلى عام 1881.',
       sourceUrl: 'https://commons.wikimedia.org/wiki/Category:Damascus_Citadel',
@@ -393,9 +411,9 @@ async function main() {
     {
       placeName: 'Marjeh Square',
       year: 1890,
-      currentImage: 'https://upload.wikimedia.org/wikipedia/commons/0/0d/Al-Merjeh%2C_Damascus%2C_Syria_%285077712900%29.jpg',
+      currentImage: '/images/marjeh-current.webp',
       historicalImage: 'https://upload.wikimedia.org/wikipedia/commons/5/59/Damascus-29.jpg',
-      description: 'صورة حديثة موثقة لساحة المرجة وصورة أرشيفية تعود إلى عام 1890.',
+      description: 'دمشق بعد سقوط النظام عام 2024 وصورة أرشيفية لساحة المرجة تعود إلى عام 1890.',
       sourceUrl: 'https://commons.wikimedia.org/wiki/Category:Marjeh_Square',
     },
   ];
@@ -425,100 +443,13 @@ async function main() {
     );
   }
 
-  const shoppingItems = [
+  await ReferenceData.updateMany(
     {
-      key: 'damascus-crafts',
-      data: {
-        id: 'damascus-crafts',
-        name: 'سجاد دمشقي وحرف خشبية',
-        shop: 'أسواق الشام للحرف والهدايا',
-        type: 'حرف وهدايا',
-        available: true,
-        sourceUrl: 'https://commons.wikimedia.org/wiki/Category:Souvenirs_from_Syria',
-        verifiedAt: verifiedAt.toISOString(),
-      },
+      type: 'shopping',
+      key: { $in: ['damascus-crafts', 'damascus-sweets', 'damascus-souvenirs', 'oldcity-souvenirs', 'oldcity-embroidered', 'silver-jewelry', 'damascus-soap'] },
     },
-    {
-      key: 'damascus-sweets',
-      data: {
-        id: 'damascus-sweets',
-        name: 'حلوى وفستق وتمر دمشقي',
-        shop: 'أسواق الشام للحرف والهدايا',
-        type: 'مأكولات ومواد غذائية',
-        available: true,
-        sourceUrl: 'https://commons.wikimedia.org/wiki/Category:Syrian_cuisine',
-        verifiedAt: verifiedAt.toISOString(),
-      },
-    },
-    {
-      key: 'damascus-souvenirs',
-      data: {
-        id: 'damascus-souvenirs',
-        name: 'منتجات نقش دمشقي وفضة',
-        shop: 'أسواق الشام للحرف والهدايا',
-        type: 'مقتنيات تراثية',
-        available: true,
-        sourceUrl: 'https://commons.wikimedia.org/wiki/Category:Handicrafts_of_Syria',
-        verifiedAt: verifiedAt.toISOString(),
-      },
-    },
-    {
-      key: 'oldcity-souvenirs',
-      data: {
-        id: 'oldcity-souvenirs',
-        name: 'تحف خشبية وأباجورات سورية',
-        shop: 'سوق المدينة القديم للهدايا',
-        type: 'تحف خشبية',
-        available: true,
-        sourceUrl: 'https://commons.wikimedia.org/wiki/Category:Souvenirs_from_Syria',
-        verifiedAt: verifiedAt.toISOString(),
-      },
-    },
-    {
-      key: 'oldcity-embroidered',
-      data: {
-        id: 'oldcity-embroidered',
-        name: 'أقمشة تطريز دمشقي',
-        shop: 'سوق المدينة القديم للهدايا',
-        type: 'منسوجات',
-        available: true,
-        sourceUrl: 'https://commons.wikimedia.org/wiki/Category:Syrian_textiles',
-        verifiedAt: verifiedAt.toISOString(),
-      },
-    },
-    {
-      key: 'silver-jewelry',
-      data: {
-        id: 'silver-jewelry',
-        name: 'فضة دمشقية ومناديل مطرزة',
-        shop: 'نقش دمشق للحرف الفضية',
-        type: 'فضة وحرف',
-        available: true,
-        sourceUrl: 'https://commons.wikimedia.org/wiki/Category:Handicrafts_of_Syria',
-        verifiedAt: verifiedAt.toISOString(),
-      },
-    },
-    {
-      key: 'damascus-soap',
-      data: {
-        id: 'damascus-soap',
-        name: 'صابون أغار وزيوت عطرية',
-        shop: 'نقش دمشق للحرف الفضية',
-        type: 'صابون وعطور',
-        available: true,
-        sourceUrl: 'https://commons.wikimedia.org/wiki/Category:Soap',
-        verifiedAt: verifiedAt.toISOString(),
-      },
-    },
-  ];
-
-  for (const item of shoppingItems) {
-    await ReferenceData.findOneAndUpdate(
-      { type: 'shopping', key: item.key },
-      { $set: { type: 'shopping', key: item.key, isActive: true, data: item.data } },
-      { upsert: true, new: true, setDefaultsOnInsert: true, runValidators: true },
-    );
-  }
+    { $set: { isActive: false } },
+  );
 
   await ReferenceData.findOneAndUpdate(
     { type: 'emergency', key: 'syria' },
@@ -535,7 +466,7 @@ async function main() {
           embassy: 'تواصل مع سفارة بلدك قبل السفر؛ المعلومة تختلف بحسب جنسية المسافر وبلد الإقامة.',
           medicalTips: 'في حالة خطر مباشر اتصل بالرقم المناسب، وانتقل إلى أقرب مستشفى طوارئ ولا تؤخر الإسعاف.',
           languages: ['العربية'],
-          sourceUrl: 'https://sana.sy/',
+          sourceUrl: 'https://syriatimes.sy/telephone-numbers/',
           verifiedAt: verifiedAt.toISOString(),
         },
       },
@@ -608,19 +539,33 @@ async function main() {
     { upsert: true, new: true, setDefaultsOnInsert: true, runValidators: true },
   );
 
+  const unverifiedBusinesses = await Business.find({
+    email: /@(?:damascus\.com|damascus\.test|example\.com)$/i,
+  }).select('_id').lean();
+  const unverifiedBusinessIds = unverifiedBusinesses.map((business) => business._id);
   await Business.updateMany(
-    { email: /@(?:damascus\.com|damascus\.test)$/i },
-    { $set: { status: 'rejected', isVerified: false, rejectionReason: 'Demo or unverified provider record; requires real business verification.' } },
+    { _id: { $in: unverifiedBusinessIds } },
+    {
+      $set: { status: 'rejected', isVerified: false, rejectionReason: 'Provider account requires registration and business-owner verification.' },
+      $unset: {
+        paymentQrImage: '',
+        'serviceDetails.paymentApp': '',
+        'serviceDetails.paymentAccount': '',
+        'serviceDetails.paymentNote': '',
+      },
+    },
   );
-
-  await Business.updateMany(
-    { email: /@example\.com$/i, status: { $ne: 'approved' } },
-    { $set: { status: 'approved', isVerified: true, rejectionReason: undefined } },
-  );
-
   await Place.updateMany(
-    { contactEmail: /@(?:damascus\.com|damascus\.test)$/i },
-    { $set: { isActive: false, dataVerificationStatus: 'unverified' } },
+    { providerBusinessId: { $in: unverifiedBusinessIds } },
+    {
+      $set: { isActive: false, bookingEnabled: false },
+      $unset: {
+        paymentQrImage: '',
+        'serviceDetails.paymentApp': '',
+        'serviceDetails.paymentAccount': '',
+        'serviceDetails.paymentNote': '',
+      },
+    },
   );
 
   await Review.deleteMany({});

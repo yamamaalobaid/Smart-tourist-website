@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { Chat, Message, User, Notification, IChat, IMessage } from '../models';
+import { Chat, Message, User, Notification, IChat, IMessage, Place } from '../models';
 import { formatTourismContext, retrieveTourismContext } from '../services/ragService';
 
 export const generateAiReply = async (req: Request, res: Response) => {
@@ -12,7 +12,86 @@ export const generateAiReply = async (req: Request, res: Response) => {
         message: 'يرجى إرسال نص الرسالة',
       });
     }
+    const normalizedMessage = message.toLowerCase()
+      .replace(/[؟?!.،,:؛;()[\]{}"'_-]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
 
+    const databasePlaces = await Place.find({ isActive: { $ne: false } })
+      .select('nameAr nameEn descriptionAr descriptionEn category addressAr addressEn openingHours entryFee averageRating totalReviews isProviderBusiness')
+      .lean();
+
+    const matchedPlace = databasePlaces.find((place: any) =>
+      normalizedMessage.includes(String(place.nameAr || '').toLowerCase())
+      || normalizedMessage.includes(String(place.nameEn || '').toLowerCase())
+    );
+
+    if (matchedPlace) {
+      const asksFee = /(رسوم|رسم|دخول|ثمن|سعر|تكلفة|fee|cost|price)/i.test(normalizedMessage);
+      const asksHours = /(ساعات|مواعيد|متى|وقت|فتح|إغلاق|hours|opening|closing)/i.test(normalizedMessage);
+      const asksAddress = /(عنوان|أين|موقع|مكان|address|location|where)/i.test(normalizedMessage);
+
+      const facts = [
+        `${matchedPlace.nameAr} (${matchedPlace.nameEn})`,
+        matchedPlace.descriptionAr ? matchedPlace.descriptionAr : '',
+      ].filter(Boolean);
+
+      if (asksFee) {
+        facts.push(matchedPlace.entryFee !== undefined && matchedPlace.entryFee !== null
+          ? `رسم الدخول: ${matchedPlace.entryFee === 0 ? 'مجاني' : `${matchedPlace.entryFee} ل.س`}`
+          : 'رسم الدخول غير متوفر في البيانات الحالية.');
+      }
+      if (asksHours) {
+        facts.push(matchedPlace.openingHours
+          ? `ساعات العمل: ${matchedPlace.openingHours}`
+          : 'ساعات العمل غير متوفرة في البيانات الحالية.');
+      }
+      if (asksAddress) {
+        facts.push(matchedPlace.addressAr
+          ? `العنوان: ${matchedPlace.addressAr}`
+          : 'العنوان غير متوفر في البيانات الحالية.');
+      }
+      if (!asksFee && !asksHours && !asksAddress) {
+        if (matchedPlace.addressAr) facts.push(`العنوان: ${matchedPlace.addressAr}`);
+        if (matchedPlace.openingHours) facts.push(`ساعات العمل: ${matchedPlace.openingHours}`);
+        facts.push(matchedPlace.entryFee !== undefined && matchedPlace.entryFee !== null
+          ? `رسم الدخول: ${matchedPlace.entryFee === 0 ? 'مجاني' : `${matchedPlace.entryFee} ل.س`}`
+          : '');
+      }
+
+      return res.json({
+        success: true,
+        message: facts.filter(Boolean).join('\n'),
+        source: 'database-fact',
+      });
+    }
+
+    const generalTourismIntent = /(أماكن|اماکن|معالم|أفضل|زيارة|سياحية|فنادق|مطاعم|توصية|places|hotels|restaurants|attractions)/i.test(normalizedMessage);
+    if (generalTourismIntent) {
+      const suggestions = databasePlaces
+        .filter((place: any) => place.isProviderBusiness !== true)
+        .sort((a: any, b: any) => (b.averageRating || 0) - (a.averageRating || 0))
+        .slice(0, 8)
+        .map((place: any) => `${place.nameAr}${place.addressAr ? ` — ${place.addressAr}` : ''}`);
+      return res.json({
+        success: true,
+        message: suggestions.length
+          ? `أماكن مقترحة للزيارة في دمشق:\n${suggestions.map((item: string, index: number) => `${index + 1}. ${item}`).join('\n')}`
+          : 'لا تتوفر قائمة أماكن موثقة حالياً.',
+        source: 'database-local',
+      });
+    }
+
+    if (/الحجز|احجز|احجزي|حجز|reservation|booking|book/i.test(normalizedMessage)) {
+      return res.json({
+        success: true,
+        message: 'يمكن الحجز من صفحة الفندق أو المطعم أو خدمة النقل المعتمدة، ثم تأكيد المبلغ والتوفر مع المزود. لا يتم تأكيد الحجز قبل موافقة المزود وإتمام عملية الدفع.',
+        source: 'database-local',
+      });
+    }
+
+    const retrievedPlaces = await retrieveTourismContext(message);
+    const tourismContext = formatTourismContext(retrievedPlaces);
     const geminiApiKey = process.env.GEMINI_API_KEY?.trim();
     const hfApiKey = process.env.HF_API_KEY?.trim() || process.env.HUGGINGFACE_API_KEY?.trim();
     const provider = geminiApiKey ? 'gemini' : hfApiKey ? 'huggingface' : null;
@@ -37,8 +116,6 @@ export const generateAiReply = async (req: Request, res: Response) => {
           .filter((entry: { content: string }) => entry.content.length > 0)
       : [];
 
-    const retrievedPlaces = await retrieveTourismContext(message);
-    const tourismContext = formatTourismContext(retrievedPlaces);
     const systemInstruction = [
       'أنت مساعد سياحي ذكي متخصص في دمشق.',
       'أجب بلغة المستخدم وبشكل واضح ومختصر.',
@@ -118,9 +195,15 @@ export const generateAiReply = async (req: Request, res: Response) => {
 
       if (provider === 'gemini') {
         console.error('Gemini API request failed:', completionResponse.status, providerMessage || errorText);
-        return res.status(503).json({
-          success: false,
-          message: 'تعذر على Gemini معالجة الرسالة حالياً. تحقق من مفتاح Gemini والحدود المتاحة ثم حاول مجدداً.',
+        const fallbackPlaces = retrievedPlaces.slice(0, 5)
+          .map((place, index) => `${index + 1}. ${place.nameAr}${place.addressAr ? ` — ${place.addressAr}` : ''}`)
+          .join('\n');
+        return res.json({
+          success: true,
+          message: fallbackPlaces
+            ? `خدمة التوليد الذكي غير متاحة مؤقتاً، لكنني أستطيع مساعدتك بهذه المعلومات من قاعدة البيانات:\n${fallbackPlaces}`
+            : 'خدمة التوليد الذكي غير متاحة مؤقتاً. يمكنك تصفح الأماكن والحجز من الأقسام الموجودة في الموقع.',
+          source: 'database-fallback',
         });
       }
 

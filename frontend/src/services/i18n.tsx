@@ -66,8 +66,10 @@ const translations: Record<Language, Record<string, string>> = {
     change_theme: 'تغيير ألوان الموقع',
     theme_title: 'مظهر الموقع',
     theme_hint: 'اختر الجو الذي يناسب رحلتك',
-    damascus_theme: 'غروب دمشق',
-    damascus_theme_desc: 'ذهبي دافئ مع كحلي عميق',
+    damascus_theme: 'دارك مود',
+    damascus_theme_desc: 'مظهر داكن هادئ بتفاصيل ذهبية',
+    ministry_theme: 'لايت مود',
+    ministry_theme_desc: 'مظهر فاتح واضح بتفاصيل خضراء وذهبية',
     emerald_theme: 'واحة زمردية',
     emerald_theme_desc: 'زمردي منعش مع رملي ناعم',
     royal_theme: 'ليلي ملكي',
@@ -241,8 +243,10 @@ const translations: Record<Language, Record<string, string>> = {
     change_theme: 'Change website colors',
     theme_title: 'Website appearance',
     theme_hint: 'Choose the mood for your journey',
-    damascus_theme: 'Damascus Sunset',
-    damascus_theme_desc: 'Warm gold with deep navy',
+    damascus_theme: 'Dark Mode',
+    damascus_theme_desc: 'Calm dark appearance with gold details',
+    ministry_theme: 'Light Mode',
+    ministry_theme_desc: 'Clear light appearance with green and gold details',
     emerald_theme: 'Emerald Oasis',
     emerald_theme_desc: 'Fresh emerald with soft sand',
     royal_theme: 'Royal Night',
@@ -575,8 +579,6 @@ const legacyUiText: Record<string, string> = {
   'طلباتك النشطة': 'Your active requests',
   'تحديث الحالة لحظياً': 'Update status in real time',
   'نقطة الاستلام': 'Pickup point',
-  'صحة وسلامة المسافر': 'Traveler health and safety',
-  'المرافق الصحية القريبة': 'Nearby health facilities',
   'تأمين مقبول': 'Insurance accepted',
   'خاص / نقدي': 'Private / cash',
   'مواعيد الأدوية': 'Medication schedules',
@@ -614,15 +616,153 @@ const legacyUiText: Record<string, string> = {
   'أهلاً بك': 'Welcome',
   'إعدادات الحساب': 'Account settings',
   'التقرير السنوي والتحليلات': 'Annual report and analytics',
+  'تسوّق من المتجر مباشرة': 'Shop directly from the store',
+  'اختر منتجات متجر مشارك ونقطة توصيل يحددها المزود. يراجع المتجر الطلب ويؤكد السعر والتوفر قبل إتمامه.': 'Choose products from a participating shop and a delivery point set by the provider. The shop reviews the order and confirms the price and availability.',
+  'ابحث باسم المتجر أو موقعه أو نشاطه': 'Search by shop name, location, or category',
+  'ابحث في المتاجر': 'Search shops',
+  'جارٍ تحميل المتاجر...': 'Loading shops...',
+  'متاجر دمشق': 'Damascus shops',
+  'صفحة المتجر': 'Store page',
+  'موقع المتجر': 'Store website',
+  'مصدر المعلومات': 'Information source',
+  'استقبال الطلبات والتوصيل متاح': 'Orders and delivery are available',
+  'لا توجد متاجر تطابق البحث.': 'No shops match the search.',
+  'لا توجد متاجر مدرجة حالياً.': 'No shops are listed currently.',
+  'الطلب الإلكتروني غير مفعّل لهذا المتجر. استخدم رقم التواصل الظاهر للتنسيق معه مباشرة.': 'Online ordering is not enabled for this shop. Use the listed contact number to arrange directly.',
+  'لم يضف المتجر منتجاته للطلب الإلكتروني بعد.': 'The shop has not added products for online ordering yet.',
+  'رسم توضيحي للمنتج': 'Illustrative product image',
+  'صورة مرجعية وليست صورة مؤكدة للمنتج المعروض.': 'Reference image only; it is not a confirmed image of the listed product.',
+  'المصدر': 'Source',
+  'اللون أو التشطيب': 'Color or finish',
+  'بدون اختيار': 'No selection',
+  'المقاس': 'Size',
+  'النقش المطلوب': 'Required engraving',
+  'النقش': 'Engraving',
+  'غير متاح حالياً': 'Currently unavailable',
+  'أضف إلى الطلب': 'Add to order',
+  'إضافة كمية': 'Add quantity',
+  'في السلة': 'In cart',
+  'طلب التوصيل': 'Delivery order',
+  'هذا المتجر يعرض معلومات التواصل فقط.': 'This shop shows contact information only.',
+  'لم يحدد المتجر نقاط التوصيل بعد.': 'The shop has not set delivery points yet.',
+  'الكمية': 'Quantity',
+  'التشطيب': 'Finish',
+  'أضف المنتجات التي تريد طلبها.': 'Add the products you want to order.',
+  'نقطة التوصيل': 'Delivery point',
+  'اختر نقطة من قائمة المتجر': 'Choose a point from the shop list',
+  'تعليمات إضافية للتوصيل': 'Additional delivery instructions',
+  'تفاصيل تساعد المزود في التسليم، دون تغيير نقطة التوصيل': 'Details to help the provider deliver, without changing the delivery point',
+  'لا يتم الدفع عبر الموقع حالياً. يرسل المتجر السعر والتوفر أولاً، وتوافق عليه قبل بدء التوصيل.': 'Payment is not made through the site currently. The shop sends the price and availability first, and you approve it before delivery starts.',
+  'جارٍ إرسال الطلب...': 'Sending the request...',
+  'إرسال الطلب إلى المتجر': 'Send request to the shop',
+  'أصحاب المتاجر الراغبون بإضافة منتجاتهم ونقاط التوصيل يمكنهم تقديم طلب مزود.': 'Shop owners who want to add products and delivery points can submit a provider request.',
+  'التسجيل كمزود': 'Register as a provider',
+  'جاري تحميل الصور الموثقة...': 'Loading verified images...',
+  'اختر معلماً لعرض المقارنة.': 'Choose a landmark to show the comparison.',
+  'الصورة الحالية': 'Current image',
+  'الحالية': 'Current',
+  'صحة وسلامة المسافر': 'Traveler health and safety',
+  'عافيتك تهمنا': 'Your wellbeing matters',
+  'إدارة مواعيد الأدوية ومعلومات مرافق الرعاية والتطعيمات قبل السفر.': 'Manage medication schedules and view care facilities and vaccinations before travel.',
+  'دمشق، سوريا': 'Damascus, Syria',
+  'جاري البحث عن أقرب المرافق...': 'Searching for the nearest facilities...',
+  'تأمين غير محدد': 'Insurance unspecified',
+  'مصدر البيانات': 'Data source',
+  'اتصل بطوارئ المستشفى القريب في الحالات الحرجة.': 'Call the nearest hospital emergency service in critical cases.',
+  'التطعيمات والإشعارات الصحية': 'Vaccinations and health notices',
+  'موصى به': 'Recommended',
+  'غير موصى به': 'Not recommended',
+  'استشر طبيباً أو جهة صحية رسمية قبل السفر.': 'Consult a doctor or official health authority before traveling.',
+  'مخطط الرحلات الذكي': 'Smart itinerary planner',
+  'صمم رحلتك المثالية': 'Design your ideal trip',
+  'نظم جدولك اليومي، رتب المواقع المفضلة، وشارك خطتك مع رفاق سفرك بكل سهولة.': 'Organize your daily schedule, arrange favorite places, and share your plan easily.',
+  'أيام الرحلة': 'Trip days',
+  'جدول اليوم': 'Day schedule',
+  'نسخ المحطة': 'Copy stop',
+  'إضافة محطة جديدة للرحلة': 'Add a new stop to the trip',
+  'مشاركة الخطة': 'Share plan',
+  'أرقام الطوارئ في دمشق': 'Emergency numbers in Damascus',
+  'اتصل مباشرة': 'Call directly',
+  'اختر الجهة المطلوبة لبدء الاتصال. لا يحتاج الاتصال إلى مشاركة موقعك.': 'Choose the required service to start a call. The call does not require sharing your location.',
+  'الشرطة': 'Police',
+  'الإسعاف': 'Ambulance',
+  'الإطفاء': 'Fire department',
+  'اتصال مباشر': 'Direct call',
+  'مصدر الأرقام': 'Source of numbers',
+  'إدارة الحجوزات والطلبات': 'Manage bookings and requests',
+  'حدد السعر النهائي قبل قبول الطلب، ثم تحقق من رمز الحوالة يدوياً.': 'Set the final price before accepting the request, then verify the transfer reference manually.',
+  'ابحث برقم الحجز أو اسم الزبون': 'Search by booking number or customer name',
+  'كل الحالات': 'All statuses',
+  'بانتظار المراجعة': 'Awaiting review',
+  'ملغى': 'Cancelled',
+  'طلبات التسوق الخاصة بالمتجر': 'Shop shopping requests',
+  'السعر الإجمالي': 'Total price',
+  'غير محددة': 'Not specified',
+  'ملاحظات التوصيل': 'Delivery notes',
+  'إرسال عرض السعر': 'Send price quote',
+  'رفض الطلب': 'Reject request',
+  'تأكيد التوصيل': 'Confirm delivery',
+  'إلغاء الطلب': 'Cancel request',
+  'قبول الحجز': 'Accept booking',
+  'رفض الحجز': 'Reject booking',
+  'تحقق من الحوالة': 'Verify transfer',
+  'تم التحقق من الدفع': 'Payment verified',
+  'لا توجد طلبات حجوزات حالياً.': 'There are no booking requests currently.',
+  'لا توجد نتائج مطابقة للفلاتر الحالية.': 'No results match the current filters.',
+  'ملف المشروع وإعداداته': 'Project profile and settings',
+  'نقاط التوصيل المتاحة': 'Available delivery points',
+  'أضف نقطة واحدة في كل سطر. سيختار العميل من هذه النقاط فقط.': 'Add one point per line. The customer can choose only from these points.',
+  'كتالوج المتجر (JSON قابل للتعديل)': 'Store catalog (editable JSON)',
+  'حفظ التغييرات': 'Save changes',
 };
 
 const originalTextNodes = new WeakMap<Text, string>();
 const originalElementAttributes = new WeakMap<Element, Record<string, string>>();
 
+const translateLegacyText = (source: string): string => {
+  const trimmed = source.trim();
+  if (!trimmed) return source;
+  const translation = legacyUiText[trimmed];
+  if (!translation) return source;
+  return source.replace(trimmed, translation);
+};
+
+export function applyLegacyTranslations(language: Language) {
+  if (typeof document === 'undefined') return;
+  const attributes = ['placeholder', 'title', 'aria-label'];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  let node: Node | null;
+  while ((node = walker.nextNode())) {
+    const textNode = node as Text;
+    if (!textNode.parentElement || ['SCRIPT', 'STYLE'].includes(textNode.parentElement.tagName)) continue;
+    const source = originalTextNodes.get(textNode) ?? textNode.nodeValue ?? '';
+    originalTextNodes.set(textNode, source);
+    const nextValue = language === 'en' ? translateLegacyText(source) : source;
+    if (textNode.nodeValue !== nextValue) textNode.nodeValue = nextValue;
+  }
+  document.querySelectorAll('*').forEach((element) => {
+    const saved = originalElementAttributes.get(element) || {};
+    attributes.forEach((attribute) => {
+      const value = element.getAttribute(attribute);
+      if (value === null && saved[attribute] === undefined) return;
+      if (saved[attribute] === undefined) saved[attribute] = value || '';
+      const source = saved[attribute];
+      const nextValue = language === 'en' ? translateLegacyText(source) : source;
+      if (value !== nextValue) element.setAttribute(attribute, nextValue);
+    });
+    originalElementAttributes.set(element, saved);
+  });
+}
+
 const I18nContext = createContext<I18nContextType | undefined>(undefined);
 
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [language, setLanguageState] = useState<Language>(() => {
+    const queryLanguage = new URLSearchParams(window.location.search).get('lang');
+    if (queryLanguage === 'ar' || queryLanguage === 'en') {
+      localStorage.setItem('language', queryLanguage);
+      return queryLanguage;
+    }
     const saved = localStorage.getItem('language');
     return (saved as Language) || 'ar';
   });
@@ -631,52 +771,19 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr';
     document.documentElement.lang = language;
 
-    const attributes = ['placeholder', 'title', 'aria-label'];
-    let isTranslating = false;
-    const translate = () => {
-      if (isTranslating) return;
-      isTranslating = true;
-
-      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-      let node: Node | null;
-      while ((node = walker.nextNode())) {
-        const textNode = node as Text;
-        if (!textNode.parentElement || ['SCRIPT', 'STYLE'].includes(textNode.parentElement.tagName)) continue;
-        const source = originalTextNodes.get(textNode) ?? textNode.nodeValue ?? '';
-        originalTextNodes.set(textNode, source);
-        const trimmed = source.trim();
-        const translated = language === 'en' ? (legacyUiText[trimmed] || source) : source;
-        const nextValue = trimmed && translated !== source ? source.replace(trimmed, translated) : source;
-        if (textNode.nodeValue !== nextValue) {
-          textNode.nodeValue = nextValue;
-        }
-      }
-
-      document.querySelectorAll('*').forEach((element) => {
-        const saved = originalElementAttributes.get(element) || {};
-        attributes.forEach((attribute) => {
-          const value = element.getAttribute(attribute);
-          if (value === null && saved[attribute] === undefined) return;
-          if (saved[attribute] === undefined) saved[attribute] = value || '';
-          const source = saved[attribute];
-          const nextValue = language === 'en' ? (legacyUiText[source] || source) : source;
-          if (value !== nextValue) element.setAttribute(attribute, nextValue);
-        });
-        originalElementAttributes.set(element, saved);
-      });
-
-      isTranslating = false;
-    };
-
-    translate();
-    const observer = new MutationObserver(translate);
-    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
-    return () => observer.disconnect();
+    const frameId = window.requestAnimationFrame(() => applyLegacyTranslations(language));
+    return () => window.cancelAnimationFrame(frameId);
   }, [language]);
 
   const setLanguage = (lang: Language) => {
-    setLanguageState(lang);
+    const current = localStorage.getItem('language');
+    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+    document.documentElement.lang = lang;
     localStorage.setItem('language', lang);
+    setLanguageState(lang);
+    if (current !== lang) {
+      window.location.reload();
+    }
   };
 
   const t = (key: string): string => {
@@ -702,29 +809,40 @@ export const useI18n = (): I18nContextType => {
 export default function LanguageSwitcher() {
   const { language, setLanguage } = useI18n();
 
+  const activateLanguage = (nextLanguage: Language) => {
+    if (localStorage.getItem('language') === nextLanguage) {
+      setLanguage(nextLanguage);
+      return;
+    }
+    localStorage.setItem('language', nextLanguage);
+    document.documentElement.dir = nextLanguage === 'ar' ? 'rtl' : 'ltr';
+    document.documentElement.lang = nextLanguage;
+    window.location.reload();
+  };
+
   return (
     <div
       className="relative flex items-center bg-white/5 border border-white/10 rounded-full p-1 gap-1 cursor-pointer select-none"
       style={{ minWidth: 96 }}
     >
-      {(['ar', 'en'] as Language[]).map(lang => (
-        <button
-          key={lang}
-          onClick={() => setLanguage(lang)}
-          className="relative z-10 px-3 py-1 text-xs font-bold rounded-full transition-colors duration-300"
-          style={{ color: language === lang ? '#1A1A1A' : 'rgba(255,255,255,0.5)' }}
-        >
-          {language === lang && (
-            <motion.span
-              layoutId="lang-pill"
-              className="absolute inset-0 bg-accent rounded-full"
-              style={{ zIndex: -1 }}
-              transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-            />
-          )}
-          {lang === 'ar' ? 'ع' : 'EN'}
-        </button>
-      ))}
+      <a
+        href="?lang=ar"
+        onClick={() => activateLanguage('ar')}
+        aria-pressed={language === 'ar'}
+        className="relative z-10 px-3 py-1 text-xs font-bold rounded-full transition-colors duration-300"
+        style={{ color: language === 'ar' ? '#1A1A1A' : 'rgba(255,255,255,0.5)' }}
+      >
+        ع
+      </a>
+      <a
+        href="?lang=en"
+        onClick={() => activateLanguage('en')}
+        aria-pressed={language === 'en'}
+        className="relative z-10 px-3 py-1 text-xs font-bold rounded-full transition-colors duration-300"
+        style={{ color: language === 'en' ? '#1A1A1A' : 'rgba(255,255,255,0.5)' }}
+      >
+        EN
+      </a>
     </div>
   );
 }

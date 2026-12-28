@@ -1,7 +1,7 @@
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import './index.css';
-import { I18nProvider } from './services/i18n';
+import { I18nProvider, applyLegacyTranslations, useI18n } from './services/i18n';
 import Home from './pages/Home';
 import Places from './pages/Places';
 import PlaceDetail from './pages/PlaceDetail';
@@ -38,10 +38,42 @@ import { trackEvent } from './services/analytics';
 
 function AnalyticsTracker() {
   const location = useLocation();
+  const { language } = useI18n();
   useEffect(() => {
     trackEvent('page_view', `${location.pathname}${location.search}`);
-  }, [location.pathname, location.search]);
+    const frameId = window.requestAnimationFrame(() => applyLegacyTranslations(language));
+    return () => window.cancelAnimationFrame(frameId);
+  }, [location.pathname, location.search, language]);
   return null;
+}
+
+function ScrollProgress() {
+  const [progress, setProgress] = useState(0);
+
+  useEffect(() => {
+    const updateProgress = () => {
+      const scrollable = document.documentElement.scrollHeight - window.innerHeight;
+      setProgress(scrollable > 0 ? Math.min(100, Math.max(0, (window.scrollY / scrollable) * 100)) : 0);
+    };
+
+    updateProgress();
+    window.addEventListener('scroll', updateProgress, { passive: true });
+    window.addEventListener('resize', updateProgress);
+    return () => {
+      window.removeEventListener('scroll', updateProgress);
+      window.removeEventListener('resize', updateProgress);
+    };
+  }, []);
+
+  return (
+    <div
+      aria-hidden="true"
+      className="scroll-progress-track"
+      style={{ '--scroll-progress': `${progress}%` } as React.CSSProperties}
+    >
+      <span />
+    </div>
+  );
 }
 
 function RoleAwareHome() {
@@ -58,10 +90,23 @@ function ProviderBoundary({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+function ProtectedRoute({ children, roles }: { children: React.ReactNode; roles?: string[] }) {
+  const { user } = useAuthStore();
+  const location = useLocation();
+  if (!user) {
+    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  }
+  if (roles && !roles.includes(user.role)) {
+    return <Navigate to="/" replace />;
+  }
+  return <>{children}</>;
+}
+
 function App() {
   return (
     <I18nProvider>
       <Router>
+        <ScrollProgress />
         <AnalyticsTracker />
         <ProviderBoundary>
         <Routes>
@@ -69,34 +114,35 @@ function App() {
           <Route path="/places" element={<Places />} />
           <Route path="/hotels" element={<Hotels />} />
           <Route path="/restaurants" element={<Restaurants />} />
-          <Route path="/services" element={<ProviderServices />} />
+          <Route path="/services" element={<ProtectedRoute><ProviderServices /></ProtectedRoute>} />
           <Route path="/places/:id" element={<PlaceDetail />} />
           <Route path="/explore" element={<Explore />} />
-          <Route path="/favorites" element={<Favorites />} />
-          <Route path="/book/:placeId" element={<BookingPage />} />
-          <Route path="/bookings" element={<Bookings />} />
-          <Route path="/itineraries" element={<ItineraryPlanner />} />
-          <Route path="/itineraries/saved" element={<Itineraries />} />
-          <Route path="/itineraries/shared/:id" element={<SharedItinerary />} />
-          <Route path="/chat" element={<Chat />} />
-          <Route path="/admin" element={<AdminDashboard />} />
-          <Route path="/admin/places/add" element={<AdminAddPlace />} />
-          <Route path="/admin/places/edit/:id" element={<AdminEditPlace />} />
-          <Route path="/admin/users/edit/:id" element={<AdminEditUser />} />
-          <Route path="/profile" element={<Profile />} />
+          <Route path="/favorites" element={<ProtectedRoute><Favorites /></ProtectedRoute>} />
+          <Route path="/book/:placeId" element={<ProtectedRoute><BookingPage /></ProtectedRoute>} />
+          <Route path="/bookings" element={<ProtectedRoute><Bookings /></ProtectedRoute>} />
+          <Route path="/itineraries" element={<ProtectedRoute><ItineraryPlanner /></ProtectedRoute>} />
+          <Route path="/itineraries/saved" element={<ProtectedRoute><Itineraries /></ProtectedRoute>} />
+          <Route path="/itineraries/edit/:id" element={<ProtectedRoute><ItineraryPlanner /></ProtectedRoute>} />
+          <Route path="/itineraries/shared/:id" element={<ProtectedRoute><SharedItinerary /></ProtectedRoute>} />
+          <Route path="/chat" element={<ProtectedRoute><Chat /></ProtectedRoute>} />
+          <Route path="/admin" element={<ProtectedRoute roles={['admin']}><AdminDashboard /></ProtectedRoute>} />
+          <Route path="/admin/places/add" element={<ProtectedRoute roles={['admin']}><AdminAddPlace /></ProtectedRoute>} />
+          <Route path="/admin/places/edit/:id" element={<ProtectedRoute roles={['admin']}><AdminEditPlace /></ProtectedRoute>} />
+          <Route path="/admin/users/edit/:id" element={<ProtectedRoute roles={['admin']}><AdminEditUser /></ProtectedRoute>} />
+          <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
           <Route path="/login" element={<Login />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/register" element={<Register />} />
-          <Route path="/emergency" element={<Emergency />} />
-          <Route path="/shopping" element={<Shopping />} />
-          <Route path="/transport" element={<Navigate to="/services?category=taxi" replace />} />
-          <Route path="/health" element={<Health />} />
-          <Route path="/luggage" element={<Navigate to="/services?category=luggage_delivery" replace />} />
-          <Route path="/analytics" element={<Analytics />} />
-          <Route path="/currency" element={<CurrencyConverter />} />
-          <Route path="/time-mirror" element={<TimeMirror />} />
-          <Route path="/provider" element={<ProviderDashboard />} />
+          <Route path="/emergency" element={<ProtectedRoute><Emergency /></ProtectedRoute>} />
+          <Route path="/shopping" element={<ProtectedRoute><Shopping /></ProtectedRoute>} />
+          <Route path="/transport" element={<ProtectedRoute><Navigate to="/services?category=taxi" replace /></ProtectedRoute>} />
+          <Route path="/health" element={<ProtectedRoute><Health /></ProtectedRoute>} />
+          <Route path="/luggage" element={<ProtectedRoute><Navigate to="/services?category=luggage_delivery" replace /></ProtectedRoute>} />
+          <Route path="/analytics" element={<ProtectedRoute roles={['admin']}><Analytics /></ProtectedRoute>} />
+          <Route path="/currency" element={<ProtectedRoute><CurrencyConverter /></ProtectedRoute>} />
+          <Route path="/time-mirror" element={<ProtectedRoute><TimeMirror /></ProtectedRoute>} />
+          <Route path="/provider" element={<ProtectedRoute roles={['business_owner']}><ProviderDashboard /></ProtectedRoute>} />
         </Routes>
         </ProviderBoundary>
         <AIChatWidget />

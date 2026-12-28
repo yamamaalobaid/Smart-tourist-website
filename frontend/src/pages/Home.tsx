@@ -94,7 +94,12 @@ export default function Home() {
     return () => { active = false; };
   }, [user, t]);
 
-  const featuredPlaces = useMemo(() => places.slice(0, 6), [places]);
+  const featuredPlaces = useMemo(() => {
+    const highlightedNames = new Set(['خان أسعد باشا', 'شارع المستقيم']);
+    const highlighted = places.filter((place) => highlightedNames.has(place.nameAr));
+    const others = places.filter((place) => !highlightedNames.has(place.nameAr));
+    return [...highlighted, ...others].slice(0, 6);
+  }, [places]);
   const heroImage = featuredPlaces.find((place) => place.featuredImage)?.featuredImage;
 
   const handleSearch = (event: FormEvent) => {
@@ -134,12 +139,12 @@ export default function Home() {
   ];
 
   return (
-    <div className="min-h-screen overflow-hidden bg-background font-cairo text-white">
+    <div className="home-page min-h-screen overflow-hidden bg-background font-cairo text-white">
       <Navbar />
 
       <main>
-        <section className="relative isolate min-h-[680px] pt-28 sm:pt-32">
-          <div className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_75%_35%,rgba(47,183,170,0.12),transparent_38%),linear-gradient(180deg,rgba(8,16,24,0.2),var(--theme-bg))]" />
+        <section className="home-hero relative isolate min-h-[680px] pt-28 sm:pt-32">
+          <div className="hero-background absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_75%_35%,rgba(47,183,170,0.12),transparent_38%),linear-gradient(180deg,rgba(8,16,24,0.2),var(--theme-bg))]" />
           <div className="page-section grid min-h-[590px] items-center gap-12 pb-16 pt-8 lg:grid-cols-[1.05fr_.95fr] lg:gap-16">
             <motion.div
               initial={{ opacity: 0, y: 20 }}
@@ -151,9 +156,9 @@ export default function Home() {
                 <Compass size={15} />
                 {t('home_kicker')}
               </span>
-              <h1 className="mx-auto max-w-3xl text-5xl font-black leading-[1.18] tracking-tight text-white sm:text-6xl lg:mx-0 lg:text-7xl">
+              <h1 className="home-hero-title mx-auto max-w-3xl overflow-visible text-5xl font-black leading-[1.12] tracking-tight text-white sm:text-6xl lg:mx-0">
                 {t('home_title')}
-                <span className="mt-2 block text-gradient">{t('home_title_accent')}</span>
+                <span className="mt-2 block max-w-full text-gradient">{t('home_title_accent')}</span>
               </h1>
               <p className="mx-auto mt-6 max-w-xl text-base leading-8 text-gray-400 sm:text-lg lg:mx-0">
                 {t('home_subtitle')}
@@ -205,7 +210,7 @@ export default function Home() {
               className="relative mx-auto w-full max-w-xl lg:mx-0"
             >
               <div className="absolute -inset-5 rounded-[2rem] bg-accent/10 blur-3xl" />
-              <div className="relative h-[360px] overflow-hidden rounded-[1.75rem] border border-white/10 bg-surface shadow-[0_30px_90px_rgba(0,0,0,0.42)] sm:h-[480px]">
+              <div className="hero-media relative h-[360px] overflow-hidden rounded-[1.75rem] border border-white/10 bg-surface shadow-[0_30px_90px_rgba(0,0,0,0.42)] sm:h-[480px]">
                 {heroImage ? (
                   <img src={heroImage} alt={t('home_hero_image_alt')} className="h-full w-full object-cover" />
                 ) : (
@@ -271,7 +276,7 @@ export default function Home() {
                     whileInView={{ opacity: 1, y: 0 }}
                     viewport={{ once: true, amount: 0.15 }}
                     transition={{ delay: index * 0.07, duration: 0.35 }}
-                    className="group overflow-hidden rounded-3xl border border-white/[0.09] bg-white/[0.025] transition duration-300 hover:-translate-y-1 hover:border-accent/35 hover:bg-white/[0.045]"
+                    className="pressable-card group overflow-hidden rounded-3xl border border-white/[0.09] bg-white/[0.025] transition duration-300 hover:-translate-y-1 hover:border-accent/35 hover:bg-white/[0.045]"
                   >
                     <Link to={`/places/${place._id}`} className="relative block h-56 overflow-hidden bg-surface">
                       {image ? (
@@ -300,9 +305,10 @@ export default function Home() {
                           type="button"
                           onClick={() => void toggleFavorite(place._id)}
                           aria-label={favoriteIds.has(place._id) ? t('home_remove_favorite') : t('add_favorite')}
+                          aria-pressed={favoriteIds.has(place._id)}
                           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/10 text-gray-400 transition hover:border-red-400/40 hover:text-red-300"
                         >
-                          <Heart size={17} className={favoriteIds.has(place._id) ? 'fill-red-400 text-red-400' : ''} />
+                          <Heart size={17} className={favoriteIds.has(place._id) ? 'favorite-heart fill-red-400 text-red-400' : ''} />
                         </button>
                       </div>
                       <p className="mt-4 line-clamp-2 min-h-12 text-sm leading-6 text-gray-400">{description || t('no_description')}</p>
@@ -318,6 +324,7 @@ export default function Home() {
           <Link to="/places" className="btn-secondary mt-6 w-full sm:hidden">{t('home_view_all')} <ChevronLeft size={17} /></Link>
         </section>
 
+        {user && (
         <section className="border-y border-white/[0.07] bg-white/[0.018] py-14 sm:py-20">
           <div className="page-section">
             <div className="mx-auto mb-9 max-w-2xl text-center">
@@ -327,7 +334,7 @@ export default function Home() {
             </div>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {serviceCards.map(({ to, icon: Icon, title, description, tone }) => (
-                <Link key={to} to={to} className="group rounded-2xl border border-white/[0.08] bg-background/50 p-5 transition hover:-translate-y-1 hover:border-accent/35">
+                <Link key={to} to={to} className="pressable-card service-card group rounded-2xl border border-white/[0.08] bg-background/50 p-5 transition hover:-translate-y-1 hover:border-accent/35">
                   <span className={`flex h-11 w-11 items-center justify-center rounded-xl ${tone === 'gold' ? 'bg-accent/10 text-accent' : tone === 'rose' ? 'bg-rose-400/10 text-rose-300' : tone === 'blue' ? 'bg-blue-400/10 text-blue-300' : 'bg-teal-400/10 text-teal-300'}`}>
                     <Icon size={20} />
                   </span>
@@ -339,9 +346,11 @@ export default function Home() {
             </div>
           </div>
         </section>
+        )}
 
+        {user && (
         <section className="page-section py-14 sm:py-20">
-          <div className="relative overflow-hidden rounded-[1.75rem] border border-accent/20 bg-[radial-gradient(ellipse_at_85%_50%,rgba(47,183,170,0.16),transparent_45%),linear-gradient(115deg,#101d28,#0c151e)] p-7 sm:p-10 lg:p-14">
+          <div className="trip-banner relative overflow-hidden rounded-[1.75rem] border border-accent/20 bg-[radial-gradient(ellipse_at_85%_50%,rgba(47,183,170,0.16),transparent_45%),linear-gradient(115deg,#101d28,#0c151e)] p-7 sm:p-10 lg:p-14">
             <div className="relative z-10 flex flex-col items-start justify-between gap-8 md:flex-row md:items-center">
               <div className="max-w-2xl">
                 <span className="section-kicker"><CalendarDays size={15} />{t('home_trip_kicker')}</span>
@@ -353,6 +362,7 @@ export default function Home() {
             <Compass className="absolute -bottom-16 -left-8 h-56 w-56 text-white/[0.025]" strokeWidth={0.7} />
           </div>
         </section>
+        )}
       </main>
 
       <footer className="border-t border-white/[0.07] bg-black/10">
@@ -363,9 +373,9 @@ export default function Home() {
           </div>
           <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-gray-400">
             <Link to="/places" className="hover:text-accent">{t('places')}</Link>
-            <Link to="/chat" className="hover:text-accent">{t('assistant')}</Link>
-            <Link to="/currency" className="hover:text-accent">{t('currency_converter')}</Link>
-            <Link to="/emergency" className="hover:text-accent">{t('emergency')}</Link>
+            <Link to="/hotels" className="hover:text-accent">{t('hotel_search')}</Link>
+            <Link to="/restaurants" className="hover:text-accent">{t('restaurants')}</Link>
+            <Link to="/explore" className="hover:text-accent">{t('explore')}</Link>
           </div>
           <p className="text-xs text-gray-600">© {new Date().getFullYear()} {t('site_name')}</p>
         </div>

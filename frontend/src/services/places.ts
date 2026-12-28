@@ -17,6 +17,7 @@ export interface Place {
   contactEmail?: string;
   website?: string;
   entryFee?: number;
+  openingHours?: string;
   createdAt?: string;
   updatedAt?: string;
   latitude?: number;

@@ -45,6 +45,27 @@ export const updateOwnBusiness = async (req: any, res: Response) => {
     if (!data.nameAr || !data.nameEn || !data.category) {
       return res.status(400).json({ success: false, message: 'Business names and category are required' });
     }
+    const rawDeliveryLocations = data.serviceDetails?.deliveryLocations;
+    if (rawDeliveryLocations !== undefined) {
+      if (!Array.isArray(rawDeliveryLocations) || rawDeliveryLocations.length > 30) {
+        return res.status(400).json({ success: false, message: 'أضف حتى 30 نقطة توصيل كحد أقصى' });
+      }
+      const deliveryLocations: string[] = [];
+      for (const rawLocation of rawDeliveryLocations) {
+        if (typeof rawLocation !== 'string') {
+          return res.status(400).json({ success: false, message: 'كل نقطة توصيل يجب أن تكون نصاً' });
+        }
+        const location = rawLocation.trim();
+        if (location.length > 150) {
+          return res.status(400).json({ success: false, message: 'اسم نقطة التوصيل يجب ألا يتجاوز 150 حرفاً' });
+        }
+        if (location && !deliveryLocations.some((existing) => existing.toLowerCase() === location.toLowerCase())) {
+          deliveryLocations.push(location);
+        }
+      }
+      data.serviceDetails = { ...data.serviceDetails, deliveryLocations };
+    }
+
     const business = await Business.findOneAndUpdate(
       { ownerId: req.user.id },
       data,
@@ -76,15 +97,16 @@ export const getOwnBookings = async (req: any, res: Response) => {
 };
 
 export const getOwnShoppingRequests = async (req: any, res: Response) => {
-  const businesses = await Business.find({ ownerId: req.user.id }).select('placeId nameAr');
+  const businesses = await Business.find({
+    ownerId: req.user.id,
+    category: 'shop',
+    status: 'approved',
+    isVerified: true,
+  }).select('placeId');
   const placeIds = businesses.map((business) => business.placeId).filter(Boolean);
-  const shopNames = businesses.map((business) => business.nameAr).filter(Boolean);
   const requests = await ServiceRequest.find({
     requestType: 'shopping',
-    $or: [
-      { 'details.providerId': { $in: placeIds.map((id) => String(id)) } },
-      { 'details.shopName': { $in: shopNames } },
-    ],
+    'details.providerId': { $in: placeIds.map((id) => String(id)) },
   })
     .populate('userId', 'firstName lastName email phone')
     .sort({ createdAt: -1 })
@@ -94,37 +116,60 @@ export const getOwnShoppingRequests = async (req: any, res: Response) => {
 
 export const updateOwnShoppingRequest = async (req: any, res: Response) => {
   const status = req.body.status;
+  const quotedTotal = status === 'quoted' ? Number(req.body.quotedTotal) : undefined;
   const providerMessage = typeof req.body.providerMessage === 'string'
     ? req.body.providerMessage.trim().slice(0, 1000)
     : '';
-  if (!['confirmed', 'cancelled', 'completed'].includes(status)) {
+  if (!['quoted', 'cancelled', 'completed'].includes(status)) {
     return res.status(400).json({ success: false, message: 'حالة الطلب غير صالحة' });
   }
   if (status === 'cancelled' && !providerMessage) {
     return res.status(400).json({ success: false, message: 'اكتب سبب الرفض لمستخدم المتجر' });
   }
-  const businesses = await Business.find({ ownerId: req.user.id }).select('placeId nameAr');
+  if (status === 'quoted' && (!Number.isFinite(quotedTotal) || Number(quotedTotal) <= 0)) {
+    return res.status(400).json({ success: false, message: 'أدخل السعر الإجمالي بالليرة السورية قبل إرسال العرض' });
+  }
+  const businesses = await Business.find({
+    ownerId: req.user.id,
+    category: 'shop',
+    status: 'approved',
+    isVerified: true,
+  }).select('placeId');
   const placeIds = businesses.map((business) => business.placeId).filter(Boolean).map((id) => String(id));
-  const shopNames = businesses.map((business) => business.nameAr).filter(Boolean);
   const request = await ServiceRequest.findOne({
     _id: req.params.id,
     requestType: 'shopping',
-    $or: [
-      { 'details.providerId': { $in: placeIds } },
-      { 'details.shopName': { $in: shopNames } },
-    ],
+    'details.providerId': { $in: placeIds },
   });
   if (!request) return res.status(404).json({ success: false, message: 'طلب المتجر غير موجود' });
+  if (status === 'quoted' && request.status !== 'pending') {
+    return res.status(409).json({ success: false, message: 'تمت معالجة هذا الطلب مسبقاً' });
+  }
+  if (status === 'completed' && request.status !== 'confirmed') {
+    return res.status(409).json({ success: false, message: 'لا يمكن إكمال طلب لم يوافق العميل على سعره' });
+  }
+  if (status === 'cancelled' && !['pending', 'quoted', 'confirmed'].includes(request.status)) {
+    return res.status(409).json({ success: false, message: 'تمت معالجة هذا الطلب مسبقاً' });
+  }
   request.status = status;
-  request.details = { ...request.details, providerMessage };
+  request.details = {
+    ...request.details,
+    providerMessage,
+    ...(quotedTotal !== undefined ? { quotedTotal } : {}),
+  };
   await request.save();
+  await request.populate('userId', 'firstName lastName email phone');
   await Notification.create({
     userId: request.userId,
     type: 'booking',
-    titleAr: status === 'cancelled' ? 'تم رفض طلب التسوق' : status === 'completed' ? 'اكتمل طلب التسوق' : 'تم قبول طلب التسوق',
-    titleEn: status === 'cancelled' ? 'Shopping request rejected' : status === 'completed' ? 'Shopping request completed' : 'Shopping request accepted',
-    messageAr: providerMessage || `تم تحديث حالة طلب التسوق إلى ${status}.`,
-    messageEn: providerMessage || `The shopping request status changed to ${status}.`,
+    titleAr: status === 'cancelled' ? 'تم إلغاء طلب التسوق' : status === 'completed' ? 'تم توصيل طلب التسوق' : 'عرض سعر من المتجر',
+    titleEn: status === 'cancelled' ? 'Shopping request cancelled' : status === 'completed' ? 'Shopping order delivered' : 'Price quote from the shop',
+    messageAr: providerMessage || (quotedTotal
+      ? `أرسل المتجر السعر الإجمالي ${quotedTotal.toLocaleString('ar-SY')} ل.س. راجع العرض قبل الموافقة.`
+      : status === 'completed' ? 'تم تسجيل طلبك على أنه تم توصيله.' : 'تم تحديث حالة طلب التسوق.'),
+    messageEn: providerMessage || (quotedTotal
+      ? `The shop quoted a total of ${quotedTotal.toLocaleString('en-US')} SYP. Review the quote before accepting.`
+      : status === 'completed' ? 'Your shopping order was marked as delivered.' : 'Your shopping request was updated.'),
     data: { serviceRequestId: request._id, status, type: 'shopping_request_update' },
   });
   res.json({ success: true, data: request });

@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { aiChatService, ChatMessage } from '../services/aiChat';
+import { placeService } from '../services/places';
 
 export default function AIChatWidget() {
   const [isOpen, setIsOpen] = useState(false);
@@ -35,6 +36,60 @@ export default function AIChatWidget() {
     setLoading(true);
 
     try {
+      const places = await placeService.getPlaces({ limit: 100 });
+      const place = places.find((item) => {
+        const normalizedText = text.toLowerCase();
+        return normalizedText.includes(item.nameAr.toLowerCase())
+          || normalizedText.includes(item.nameEn.toLowerCase());
+      });
+
+      if (place) {
+        const asksFee = /(رسوم|رسم|دخول|ثمن|سعر|تكلفة|fee|cost|price)/i.test(text);
+        const asksHours = /(ساعات|مواعيد|متى|وقت|فتح|إغلاق|hours|opening|closing)/i.test(text);
+        const asksAddress = /(عنوان|أين|موقع|مكان|address|location|where)/i.test(text);
+        const facts = [`${place.nameAr} (${place.nameEn})`, place.descriptionAr || ''].filter(Boolean);
+        if (asksFee) facts.push(place.entryFee !== undefined && place.entryFee !== null
+          ? `رسم الدخول: ${place.entryFee === 0 ? 'مجاني' : `${place.entryFee} ل.س`}`
+          : 'رسم الدخول غير متوفر في البيانات الحالية.');
+        if (asksHours) facts.push(place.openingHours
+          ? `ساعات العمل: ${place.openingHours}`
+          : 'ساعات العمل غير متوفرة في البيانات الحالية.');
+        if (asksAddress) facts.push(place.addressAr
+          ? `العنوان: ${place.addressAr}`
+          : 'العنوان غير متوفر في البيانات الحالية.');
+        if (!asksFee && !asksHours && !asksAddress) {
+          if (place.addressAr) facts.push(`العنوان: ${place.addressAr}`);
+          if (place.openingHours) facts.push(`ساعات العمل: ${place.openingHours}`);
+        }
+        setMessages((prev) => [...prev, {
+          role: 'assistant',
+          content: facts.filter(Boolean).join('\n'),
+        }]);
+        return;
+      }
+
+      if (/أماكن|اماکن|معالم|أفضل|زيارة|سياحية|فنادق|مطاعم|توصية|places|hotels|restaurants|attractions/i.test(text)) {
+        const suggestions = places
+          .filter((item) => item.isProviderBusiness !== true)
+          .slice(0, 8)
+          .map((item, index) => `${index + 1}. ${item.nameAr}${item.addressAr ? ` — ${item.addressAr}` : ''}`);
+        setMessages((prev) => [...prev, {
+          role: 'assistant',
+          content: suggestions.length
+            ? `أماكن مقترحة للزيارة في دمشق:\n${suggestions.join('\n')}`
+            : 'لا تتوفر قائمة أماكن موثقة حالياً.',
+        }]);
+        return;
+      }
+
+      if (/الحجز|احجز|احجزي|حجز|reservation|booking|book/i.test(text)) {
+        setMessages((prev) => [...prev, {
+          role: 'assistant',
+          content: 'يمكن الحجز من صفحة الفندق أو المطعم أو خدمة النقل المعتمدة، ثم تأكيد المبلغ والتوفر مع المزود. لا يتم تأكيد الحجز قبل موافقة المزود وإتمام عملية الدفع.',
+        }]);
+        return;
+      }
+
       const response = await aiChatService.sendMessage(text, messages);
       const assistantMessage: ChatMessage = {
         role: 'assistant',

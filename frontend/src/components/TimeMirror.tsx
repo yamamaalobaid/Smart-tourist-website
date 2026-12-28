@@ -19,9 +19,15 @@ export default function TimeMirror() {
 
   useEffect(() => {
     placeService.getPlaces({ limit: 100 }).then((items) => {
-      setPlaces(items.filter((place) =>
+      const mirrorPlaces = items.filter((place) =>
         ['Umayyad Mosque', 'Damascus Citadel', 'Marjeh Square'].includes(place.nameEn),
-      ));
+      );
+      setPlaces(mirrorPlaces);
+      if (mirrorPlaces.length > 0) {
+        setSelectedPlace((current) =>
+          current || mirrorPlaces[0].id || mirrorPlaces[0]._id || '',
+        );
+      }
     }).catch(() => setPlaces([]));
   }, []);
 
@@ -70,7 +76,7 @@ export default function TimeMirror() {
             <span className="text-sm font-bold">{t('time_mirror_title')}</span>
           </div>
           <h1 className="mb-4 text-4xl font-bold">{t('time_mirror_heading')}</h1>
-          <p className="mx-auto max-w-xl text-gray-400">صور حديثة وأرشيفية موثقة من Wikimedia Commons، مع عرض مصدر كل صورة.</p>
+          <p className="mx-auto max-w-xl text-gray-400">صور حديثة وأرشيفية تتيح مقارنة معالم دمشق عبر الزمن.</p>
         </header>
 
         <div className="mb-8 flex flex-wrap justify-center gap-3">
@@ -146,11 +152,6 @@ export default function TimeMirror() {
                 <Info className="mt-1 shrink-0 text-green-300" size={20} />
                 <div>
                   <p className="leading-7 text-gray-300">{data.description}</p>
-                  {data.sourceUrl && (
-                    <a href={data.sourceUrl} target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm font-bold text-green-300 underline">
-                      عرض مصدر الصور والتراخيص
-                    </a>
-                  )}
                 </div>
               </div>
             </div>

@@ -2,13 +2,11 @@ import { useEffect, useState } from 'react';
 import { Check, Palette, Sparkles } from 'lucide-react';
 import { useI18n } from '../services/i18n';
 
-type ThemeName = 'damascus' | 'emerald' | 'royal' | 'terracotta';
+type ThemeName = 'damascus' | 'ministry';
 
 const themes: Array<{ id: ThemeName; labelKey: string; descriptionKey: string; colors: string[] }> = [
   { id: 'damascus', labelKey: 'damascus_theme', descriptionKey: 'damascus_theme_desc', colors: ['#d4af37', '#239b97', '#070b11'] },
-  { id: 'emerald', labelKey: 'emerald_theme', descriptionKey: 'emerald_theme_desc', colors: ['#55c58a', '#d5b875', '#07120f'] },
-  { id: 'royal', labelKey: 'royal_theme', descriptionKey: 'royal_theme_desc', colors: ['#a78bfa', '#5b8cff', '#080a18'] },
-  { id: 'terracotta', labelKey: 'terracotta_theme', descriptionKey: 'terracotta_theme_desc', colors: ['#e58b67', '#b5c77a', '#17100d'] },
+  { id: 'ministry', labelKey: 'ministry_theme', descriptionKey: 'ministry_theme_desc', colors: ['#173a32', '#b4914a', '#f6f3ec'] },
 ];
 
 const STORAGE_KEY = 'damascus-theme';

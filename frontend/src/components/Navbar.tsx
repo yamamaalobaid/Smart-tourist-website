@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  Bell,
   ChevronDown,
   Clock3,
   Compass,
@@ -10,7 +9,6 @@ import {
   Car,
   Heart,
   Hotel,
-  LayoutGrid,
   LogOut,
   MapPin,
   Menu,
@@ -35,7 +33,8 @@ const serviceLinks = [
 
 export default function Navbar() {
   const [isOpen, setIsOpen] = useState(false);
-  const [sectionsOpen, setSectionsOpen] = useState(false);
+  const [desktopExploreOpen, setDesktopExploreOpen] = useState(false);
+  const [desktopServicesOpen, setDesktopServicesOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
@@ -50,7 +49,8 @@ export default function Navbar() {
 
   useEffect(() => {
     setIsOpen(false);
-    setSectionsOpen(false);
+    setDesktopExploreOpen(false);
+    setDesktopServicesOpen(false);
   }, [location.pathname]);
 
   const isActive = (path: string) => location.pathname === path;
@@ -86,63 +86,81 @@ export default function Navbar() {
             </span>
           </Link>
 
-          <div className="hidden flex-1 items-center justify-center gap-1 lg:flex">
-            <Link to="/" className={`nav-item ${isActive('/') ? 'nav-item-active' : ''}`}>
-              {t('home')}
-            </Link>
+          <div className="desktop-utility-links hidden flex-1 items-center justify-center gap-2 lg:flex">
             <div className="relative">
               <button
-                onClick={() => setSectionsOpen((open) => !open)}
-                className={`nav-item ${sectionsOpen || ['/places', '/explore', '/hotels'].includes(location.pathname) ? 'nav-item-active' : ''}`}
+                type="button"
+                onClick={() => {
+                  setDesktopExploreOpen((open) => !open);
+                  setDesktopServicesOpen(false);
+                }}
+                className={`nav-item ${desktopExploreOpen || ['/places', '/explore', '/hotels', '/restaurants'].includes(location.pathname) ? 'nav-item-active' : ''}`}
               >
-                <LayoutGrid size={16} /> {t('explore')} <ChevronDown size={15} className={`transition-transform ${sectionsOpen ? 'rotate-180' : ''}`} />
+                <Compass size={15} /> {t('explore')} <ChevronDown size={14} className={`transition-transform ${desktopExploreOpen ? 'rotate-180' : ''}`} />
               </button>
               <AnimatePresence>
-                {sectionsOpen && (
+                {desktopExploreOpen && (
                   <motion.div
-                    initial={{ opacity: 0, y: 8, scale: 0.97 }}
+                    initial={{ opacity: 0, y: 8, scale: 0.98 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 8, scale: 0.97 }}
-                    className="absolute right-1/2 top-full mt-3 w-[390px] translate-x-1/2 rounded-3xl border border-accent/20 bg-[#0e1b28] p-4 shadow-2xl"
+                    exit={{ opacity: 0, y: 8, scale: 0.98 }}
+                    className="theme-surface absolute right-0 top-full mt-3 w-72 rounded-2xl border border-accent/20 p-2 shadow-2xl"
                   >
-                    <div className="mb-3 flex items-center justify-between border-b border-white/10 px-2 pb-3">
-                      <div><p className="font-bold text-white">{t('explore_damascus')}</p><p className="mt-1 text-[11px] text-gray-500">{t('smart_travel_description')}</p></div>
-                      <Compass size={22} className="text-accent" />
-                    </div>
-                    <div className="grid grid-cols-2 gap-1">
-                      {[
-                        ['/hotels', t('hotel_search'), Hotel],
-                        ['/restaurants', t('restaurants'), ChefHat],
-                        ['/places', t('places'), Search],
-                        ['/explore', t('explore'), Compass],
-                        ['/time-mirror', t('time_mirror'), Clock3],
-                        ['/services', t('services'), Car],
-                      ].map(([to, label, Icon]: any) => <Link key={to} to={to} className={`flex items-center gap-2 rounded-2xl px-3 py-3 text-sm transition hover:bg-white/10 hover:text-accent ${isActive(to) ? 'bg-accent/10 text-accent' : 'text-gray-300'}`}><Icon size={16} /> {label}</Link>)}
-                    </div>
-                    <div className="mt-3 grid grid-cols-4 gap-1 border-t border-white/10 pt-3">
-                      {serviceLinks.slice(1, 5).map(({ to, key, icon: Icon }) => <Link key={to} to={to} className="rounded-xl px-2 py-2 text-center text-[11px] text-gray-400 transition hover:bg-white/10 hover:text-accent"><Icon size={15} className="mx-auto mb-1" />{t(key)}</Link>)}
-                    </div>
+                    {[
+                      ['/places', t('places'), Search],
+                      ['/explore', t('explore'), Compass],
+                      ['/hotels', t('hotel_search'), Hotel],
+                      ['/restaurants', t('restaurants'), ChefHat],
+                    ].map(([to, label, Icon]: any) => (
+                      <Link key={to} to={to} className={`flex items-center gap-3 rounded-xl px-3 py-3 text-sm transition hover:bg-accent/10 hover:text-accent ${isActive(to) ? 'bg-accent/10 text-accent' : 'text-gray-300'}`}>
+                        <Icon size={16} /> {label}
+                      </Link>
+                    ))}
                   </motion.div>
                 )}
               </AnimatePresence>
             </div>
-
             {user && (
               <>
-                {user.role === 'business_owner' && <Link to="/provider" className={`nav-item ${isActive('/provider') ? 'nav-item-active' : ''}`}>لوحة النشاط</Link>}
-                {user.role !== 'business_owner' && (
-                  <Link to="/favorites" className={`nav-item ${isActive('/favorites') ? 'nav-item-active' : ''}`}>
-                    <Heart size={15} /> {t('favorites')}
-                  </Link>
-                )}
+                <Link to="/itineraries" className={`nav-item ${isActive('/itineraries') ? 'nav-item-active' : ''}`}><Navigation size={15} /> {t('my_trip')}</Link>
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDesktopServicesOpen((open) => !open);
+                      setDesktopExploreOpen(false);
+                    }}
+                    className={`nav-item ${desktopServicesOpen || ['/shopping', '/emergency', '/health', '/chat', '/currency', '/time-mirror', '/analytics'].includes(location.pathname) ? 'nav-item-active' : ''}`}
+                  >
+                    <Car size={15} /> {t('services')} <ChevronDown size={14} className={`transition-transform ${desktopServicesOpen ? 'rotate-180' : ''}`} />
+                  </button>
+                  <AnimatePresence>
+                    {desktopServicesOpen && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 8, scale: 0.98 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: 8, scale: 0.98 }}
+                        className="theme-surface absolute right-0 top-full mt-3 w-72 rounded-2xl border border-accent/20 p-2 shadow-2xl"
+                      >
+                        {[
+                          ['/chat', t('assistant'), Compass],
+                          ['/shopping', t('shopping'), Compass],
+                          ['/emergency', t('emergency'), Navigation],
+                          ['/health', t('health'), Heart],
+                          ['/time-mirror', t('time_mirror'), Clock3],
+                          ['/currency', t('currency_converter'), Clock3],
+                          ['/analytics', t('analytics'), Compass],
+                        ].map(([to, label, Icon]: any) => (
+                          <Link key={to} to={to} className={`flex items-center gap-3 rounded-xl px-3 py-3 text-sm transition hover:bg-accent/10 hover:text-accent ${isActive(to) ? 'bg-accent/10 text-accent' : 'text-gray-300'}`}>
+                            <Icon size={16} /> {label}
+                          </Link>
+                        ))}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
               </>
             )}
-            <Link to="/itineraries" className={`nav-item ${isActive('/itineraries') ? 'nav-item-active' : ''}`}>
-              <Navigation size={15} /> {t('my_trip')}
-            </Link>
-            <Link to="/time-mirror" className={`nav-item ${isActive('/time-mirror') ? 'nav-item-active' : ''}`}>
-              <Clock3 size={15} /> {t('time_mirror')}
-            </Link>
           </div>
 
           <div className="hidden items-center gap-2 lg:flex">
@@ -204,15 +222,14 @@ export default function Navbar() {
                   <div className="grid grid-cols-2 gap-1">
                     <Link to="/hotels" className={`mobile-nav-item ${isActive('/hotels') ? 'mobile-nav-item-active' : ''}`}><Hotel size={17} /> الفنادق</Link>
                     <Link to="/restaurants" className={`mobile-nav-item ${isActive('/restaurants') ? 'mobile-nav-item-active' : ''}`}><ChefHat size={17} /> المطاعم</Link>
-                    <Link to="/services" className={`mobile-nav-item ${isActive('/services') ? 'mobile-nav-item-active' : ''}`}><Car size={17} /> خدمات الرحلة</Link>
                     <Link to="/places" className={`mobile-nav-item ${isActive('/places') ? 'mobile-nav-item-active' : ''}`}><Search size={17} /> الأماكن</Link>
                     <Link to="/explore" className={`mobile-nav-item ${isActive('/explore') ? 'mobile-nav-item-active' : ''}`}><Compass size={17} /> الاستكشاف</Link>
                   </div>
                 </div>
-                <Link to="/itineraries" className={`mobile-nav-item ${isActive('/itineraries') ? 'mobile-nav-item-active' : ''}`}><Navigation size={17} /> {t('my_trip')}</Link>
-                <Link to="/time-mirror" className={`mobile-nav-item ${isActive('/time-mirror') ? 'mobile-nav-item-active' : ''}`}><Clock3 size={17} /> {t('time_mirror')}</Link>
                 {user && (
                   <>
+                    <Link to="/itineraries" className={`mobile-nav-item ${isActive('/itineraries') ? 'mobile-nav-item-active' : ''}`}><Navigation size={17} /> {t('my_trip')}</Link>
+                    <Link to="/time-mirror" className={`mobile-nav-item ${isActive('/time-mirror') ? 'mobile-nav-item-active' : ''}`}><Clock3 size={17} /> {t('time_mirror')}</Link>
                     {user.role !== 'business_owner' && (
                       <Link to="/favorites" className={`mobile-nav-item ${isActive('/favorites') ? 'mobile-nav-item-active' : ''}`}><Heart size={17} /> {t('favorites')}</Link>
                     )}

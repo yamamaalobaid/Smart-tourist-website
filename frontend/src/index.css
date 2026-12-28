@@ -56,6 +56,18 @@
     --theme-border: rgba(241, 191, 160, 0.17);
   }
 
+  :root[data-theme='ministry'] {
+    color: #1f302b;
+    background: #f7f5ef;
+    --theme-bg: #f7f5ef;
+    --theme-surface: #ffffff;
+    --theme-primary: #173a32;
+    --theme-accent: #b4914a;
+    --theme-secondary: #173a32;
+    --theme-glass: rgba(23, 58, 50, 0.05);
+    --theme-border: rgba(23, 58, 50, 0.14);
+  }
+
   html {
     scroll-behavior: smooth;
     background: #070b11;
@@ -70,6 +82,22 @@
       radial-gradient(circle at 8% 0%, rgba(35, 155, 151, 0.12), transparent 28rem),
       radial-gradient(circle at 92% 18%, rgba(212, 175, 55, 0.08), transparent 26rem),
       var(--theme-bg);
+  }
+
+  :root[data-theme='ministry'] body {
+    color: #26352f;
+    background:
+      radial-gradient(circle at 92% 8%, rgba(180, 145, 74, 0.10), transparent 28rem),
+      linear-gradient(180deg, #fbfaf7 0%, #f3f1e9 100%);
+  }
+
+  :root[data-theme='ministry'] ::-webkit-scrollbar-track {
+    background: #f2f0e8;
+  }
+
+  :root[data-theme='ministry'] ::-webkit-scrollbar-thumb {
+    border: 2px solid #f2f0e8;
+    background: rgba(23, 58, 50, 0.38);
   }
 
   ::selection {
@@ -275,6 +303,358 @@ html[data-theme='damascus'] body {
 [data-theme='royal'] ::-webkit-scrollbar-thumb,
 [data-theme='terracotta'] ::-webkit-scrollbar-thumb { background: var(--theme-accent); }
 
+/* Official light mode: warm ivory, deep green, and restrained gold. */
+[data-theme='ministry'] .bg-background,
+[data-theme='ministry'] .bg-surface { background-color: var(--theme-bg) !important; }
+[data-theme='ministry'] .bg-surface { background-color: var(--theme-surface) !important; }
+[data-theme='ministry'] .text-white { color: #18372f !important; }
+[data-theme='ministry'] .text-gray-200 { color: #40564f !important; }
+[data-theme='ministry'] .text-gray-300 { color: #52665f !important; }
+[data-theme='ministry'] .text-gray-400 { color: #566961 !important; }
+[data-theme='ministry'] .text-gray-500 { color: #62766f !important; }
+[data-theme='ministry'] .text-gray-600 { color: #66776f !important; }
+[data-theme='ministry'] h1,
+[data-theme='ministry'] h2,
+[data-theme='ministry'] h3,
+[data-theme='ministry'] h4 {
+  color: #173a32;
+}
+[data-theme='ministry'] p,
+[data-theme='ministry'] label,
+[data-theme='ministry'] li,
+[data-theme='ministry'] dd,
+[data-theme='ministry'] dt {
+  color: #40564f;
+}
+[data-theme='ministry'] input,
+[data-theme='ministry'] textarea,
+[data-theme='ministry'] select {
+  color: #26352f !important;
+  background-color: #ffffff !important;
+  border-color: rgba(23, 58, 50, 0.20) !important;
+}
+[data-theme='ministry'] select option {
+  color: #26352f;
+  background: #ffffff;
+}
+[data-theme='ministry'] input::placeholder,
+[data-theme='ministry'] textarea::placeholder {
+  color: #62766f !important;
+  opacity: 1;
+}
+[data-theme='ministry'] .text-accent { color: #9a7835 !important; }
+[data-theme='ministry'] .text-primary { color: #173a32 !important; }
+[data-theme='ministry'] .text-secondary { color: #ffffff !important; }
+[data-theme='ministry'] .bg-accent { background-color: #173a32 !important; }
+[data-theme='ministry'] .border-accent { border-color: #b4914a !important; }
+[data-theme='ministry'] .border-white\/10,
+[data-theme='ministry'] .border-white\/\[0\.09\],
+[data-theme='ministry'] .border-white\/\[0\.08\],
+[data-theme='ministry'] .border-white\/\[0\.07\],
+[data-theme='ministry'] .border-white\/5 {
+  border-color: rgba(23, 58, 50, 0.12) !important;
+}
+[data-theme='ministry'] .bg-white\/5,
+[data-theme='ministry'] .bg-white\/\[0\.025\],
+[data-theme='ministry'] .bg-white\/\[0\.035\],
+[data-theme='ministry'] .bg-white\/\[0\.045\],
+[data-theme='ministry'] .bg-white\/10 {
+  background-color: rgba(23, 58, 50, 0.045) !important;
+}
+[data-theme='ministry'] .glass-panel {
+  background: rgba(255, 255, 255, 0.82) !important;
+  border-color: rgba(23, 58, 50, 0.12) !important;
+  box-shadow: 0 18px 50px rgba(35, 54, 47, 0.10) !important;
+}
+[data-theme='ministry'] .theme-surface {
+  background-color: rgba(255, 255, 255, 0.94) !important;
+  box-shadow: 0 10px 34px rgba(35, 54, 47, 0.10) !important;
+}
+[data-theme='ministry'] .nav-item,
+[data-theme='ministry'] .mobile-nav-item {
+  color: #52665f;
+}
+[data-theme='ministry'] .nav-item-active,
+[data-theme='ministry'] .mobile-nav-item-active {
+  background: rgba(23, 58, 50, 0.08) !important;
+  color: #173a32 !important;
+}
+[data-theme='ministry'] .btn-primary {
+  color: #ffffff;
+  background-image: linear-gradient(135deg, #173a32, #315d50);
+  box-shadow: 0 10px 24px rgba(23, 58, 50, 0.16);
+}
+[data-theme='ministry'] .btn-secondary {
+  color: #173a32;
+  background: #ffffff;
+  border-color: rgba(23, 58, 50, 0.16);
+}
+[data-theme='ministry'] .section-kicker {
+  color: #173a32;
+  background: rgba(23, 58, 50, 0.06);
+  border-color: rgba(23, 58, 50, 0.14);
+}
+[data-theme='ministry'] .text-gradient {
+  background-image: linear-gradient(90deg, #173a32 0%, #a27f3d 100%);
+}
+[data-theme='ministry'] .theme-picker-panel {
+  background: #ffffff;
+  border-color: rgba(23, 58, 50, 0.12);
+}
+[data-theme='ministry'] .trip-banner {
+  background: linear-gradient(115deg, #173a32, #315d50) !important;
+}
+[data-theme='ministry'] .trip-banner .text-white { color: #ffffff !important; }
+[data-theme='ministry'] .trip-banner .text-gray-400 { color: #d8e2de !important; }
+[data-theme='ministry'] .trip-banner .text-accent { color: #e1c58a !important; }
+[data-theme='ministry'] .hero-media .text-white,
+[data-theme='ministry'] .hero-media h2,
+[data-theme='ministry'] .hero-media p,
+[data-theme='ministry'] .hero-media a,
+[data-theme='ministry'] .hero-media span { color: #ffffff !important; }
+[data-theme='ministry'] .hero-media .text-accent { color: #f1d99a !important; }
+[data-theme='ministry'] .place-detail-hero h1,
+[data-theme='ministry'] .place-detail-hero h2,
+[data-theme='ministry'] .place-detail-hero p,
+[data-theme='ministry'] .place-detail-hero span {
+  color: #ffffff !important;
+}
+[data-theme='ministry'] .place-detail-hero .text-accent {
+  color: #f1d99a !important;
+}
+
+[data-theme='ministry'] .home-hero .hero-background {
+  background:
+    linear-gradient(135deg, rgba(23, 58, 50, 0.055), transparent 48%),
+    radial-gradient(circle at 82% 30%, rgba(180, 145, 74, 0.14), transparent 25rem),
+    #fbfaf7 !important;
+}
+
+/* Light-mode interaction polish: soft elevation, clear press feedback, and touch parity. */
+[data-theme='ministry'] {
+  -webkit-tap-highlight-color: rgba(23, 58, 50, 0.12);
+}
+
+[data-theme='ministry'] button,
+[data-theme='ministry'] a,
+[data-theme='ministry'] [role='button'] {
+  -webkit-tap-highlight-color: rgba(23, 58, 50, 0.14);
+  touch-action: manipulation;
+  transition-duration: 220ms;
+  transition-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+[data-theme='ministry'] .glass-panel-hover,
+[data-theme='ministry'] .interactive-hover {
+  transition:
+    transform 260ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    box-shadow 260ms ease,
+    border-color 220ms ease,
+    background-color 220ms ease;
+}
+
+[data-theme='ministry'] .glass-panel-hover:hover,
+[data-theme='ministry'] .interactive-hover:hover {
+  border-color: rgba(23, 58, 50, 0.24) !important;
+  background-color: rgba(255, 255, 255, 0.96) !important;
+  box-shadow: 0 20px 42px rgba(35, 54, 47, 0.14) !important;
+}
+
+[data-theme='ministry'] .btn-primary {
+  transition:
+    transform 220ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    box-shadow 220ms ease,
+    filter 220ms ease;
+}
+
+[data-theme='ministry'] .btn-primary:hover {
+  filter: brightness(1.04);
+  box-shadow: 0 14px 30px rgba(23, 58, 50, 0.22) !important;
+}
+
+[data-theme='ministry'] .btn-primary:active,
+[data-theme='ministry'] .btn-secondary:active,
+[data-theme='ministry'] .icon-action:active,
+[data-theme='ministry'] button:active,
+[data-theme='ministry'] a:active,
+[data-theme='ministry'] [role='button']:active {
+  transform: scale(0.975) translateY(1px);
+}
+
+[data-theme='ministry'] .nav-item,
+[data-theme='ministry'] .mobile-nav-item,
+[data-theme='ministry'] .btn-secondary,
+[data-theme='ministry'] .icon-action {
+  transition:
+    transform 220ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    color 220ms ease,
+    background-color 220ms ease,
+    border-color 220ms ease,
+    box-shadow 220ms ease;
+}
+
+[data-theme='ministry'] .nav-item:hover,
+[data-theme='ministry'] .mobile-nav-item:hover,
+[data-theme='ministry'] .btn-secondary:hover,
+[data-theme='ministry'] .icon-action:hover {
+  border-color: rgba(23, 58, 50, 0.22) !important;
+  background-color: rgba(23, 58, 50, 0.07) !important;
+  box-shadow: 0 8px 18px rgba(35, 54, 47, 0.09) !important;
+}
+
+[data-theme='ministry'] .theme-picker-panel button:hover {
+  background: rgba(23, 58, 50, 0.06) !important;
+}
+
+[data-theme='ministry'] .group:hover img,
+[data-theme='ministry'] article:hover img {
+  filter: saturate(1.04) contrast(1.01);
+}
+
+@media (hover: none), (pointer: coarse) {
+  [data-theme='ministry'] .glass-panel-hover:active,
+  [data-theme='ministry'] .interactive-hover:active,
+  [data-theme='ministry'] article:active,
+  [data-theme='ministry'] .theme-surface:active {
+    transform: scale(0.985) translateY(1px);
+  }
+
+  [data-theme='ministry'] .group:active img,
+  [data-theme='ministry'] article:active img {
+    transform: scale(1.025);
+  }
+
+  [data-theme='ministry'] .btn-primary:active,
+  [data-theme='ministry'] .btn-secondary:active,
+  [data-theme='ministry'] .icon-action:active {
+    box-shadow: 0 4px 10px rgba(23, 58, 50, 0.16) !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-theme='ministry'] *,
+  [data-theme='ministry'] *::before,
+  [data-theme='ministry'] *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+  border-bottom: 1px solid rgba(23, 58, 50, 0.08);
+}
+[data-theme='ministry'] .home-hero .text-gradient {
+  background-image: linear-gradient(90deg, #173a32 0%, #a27f3d 100%) !important;
+}
+[data-theme='ministry'] input,
+[data-theme='ministry'] textarea,
+[data-theme='ministry'] select {
+  color: #26352f;
+  caret-color: #173a32;
+}
+[data-theme='ministry'] input::placeholder,
+[data-theme='ministry'] textarea::placeholder {
+  color: #7a8982 !important;
+  opacity: 1;
+}
+[data-theme='ministry'] .input-premium {
+  background: #ffffff;
+  color: #26352f;
+  border-color: rgba(23, 58, 50, 0.16);
+  box-shadow: inset 0 1px 2px rgba(23, 58, 50, 0.04);
+}
+[data-theme='ministry'] .page-header {
+  background: #f8f7f2 !important;
+  border-bottom-color: rgba(23, 58, 50, 0.12) !important;
+}
+[data-theme='ministry'] .page-header-title {
+  color: #173a32 !important;
+}
+[data-theme='ministry'] .page-header-subtitle {
+  color: #66776f !important;
+}
+[data-theme='ministry'] .icon-action {
+  color: #40564f;
+  background: #ffffff;
+  border-color: rgba(23, 58, 50, 0.14);
+}
+[data-theme='ministry'] .icon-action:hover {
+  color: #173a32;
+  background: rgba(23, 58, 50, 0.06);
+  border-color: rgba(23, 58, 50, 0.28);
+}
+[data-theme='ministry'] .btn-primary::before {
+  background: linear-gradient(110deg, transparent 25%, rgba(255,255,255,0.28) 50%, transparent 75%);
+}
+[data-theme='ministry'] .btn-secondary {
+  box-shadow: 0 6px 18px rgba(23, 58, 50, 0.05);
+}
+[data-theme='ministry'] footer {
+  background: #173a32 !important;
+  border-top-color: rgba(255, 255, 255, 0.10) !important;
+}
+[data-theme='ministry'] footer .text-white,
+[data-theme='ministry'] footer .text-gray-400,
+[data-theme='ministry'] footer .text-gray-500,
+[data-theme='ministry'] footer .text-gray-600 {
+  color: #edf3f0 !important;
+}
+[data-theme='ministry'] footer a:hover {
+  color: #e1c58a !important;
+}
+[data-theme='ministry'] .group.bg-background\/50 {
+  background: #ffffff !important;
+  border-color: rgba(23, 58, 50, 0.12) !important;
+  box-shadow: 0 12px 34px rgba(23, 58, 50, 0.06);
+}
+[data-theme='ministry'] .bg-teal-400\/10,
+[data-theme='ministry'] .bg-accent\/10,
+[data-theme='ministry'] .bg-blue-400\/10,
+[data-theme='ministry'] .bg-rose-400\/10 {
+  background: rgba(23, 58, 50, 0.07) !important;
+  border: 1px solid rgba(23, 58, 50, 0.10);
+}
+[data-theme='ministry'] .text-teal-300,
+[data-theme='ministry'] .text-blue-300,
+[data-theme='ministry'] .text-rose-300 {
+  color: #173a32 !important;
+}
+[data-theme='ministry'] .border-white\/\[0\.07\],
+[data-theme='ministry'] .border-y {
+  border-color: rgba(23, 58, 50, 0.10) !important;
+}
+[data-theme='ministry'] section.border-y {
+  background: #f2f0e8 !important;
+}
+[data-theme='ministry'] .group.rounded-3xl {
+  background: #ffffff !important;
+  border-color: rgba(23, 58, 50, 0.13) !important;
+  box-shadow: 0 14px 38px rgba(23, 58, 50, 0.07);
+}
+[data-theme='ministry'] .glass-panel button,
+[data-theme='ministry'] .glass-panel a {
+  color: inherit;
+}
+[data-theme='ministry'] .theme-picker-panel .text-gray-200,
+[data-theme='ministry'] .theme-picker-panel .text-gray-500 {
+  color: #52665f !important;
+}
+
+/* Keep intentionally dark application panels readable in light mode. */
+[data-theme='ministry'] [class*="bg-[#0"],
+[data-theme='ministry'] [class*="bg-[#1"],
+[data-theme='ministry'] [class*="bg-black"],
+[data-theme='ministry'] [class*="bg-slate-9"],
+[data-theme='ministry'] [class*="bg-gray-9"] {
+  color: #edf3f0;
+}
+[data-theme='ministry'] [class*="bg-[#0"] .text-white,
+[data-theme='ministry'] [class*="bg-[#1"] .text-white,
+[data-theme='ministry'] [class*="bg-black"] .text-white,
+[data-theme='ministry'] [class*="bg-slate-9"] .text-white,
+[data-theme='ministry'] [class*="bg-gray-9"] .text-white {
+  color: #ffffff !important;
+}
+
 @keyframes ambient-pulse {
   0%, 100% { opacity: 0.45; transform: scale(1); }
   50% { opacity: 0.75; transform: scale(1.05); }
@@ -290,11 +670,430 @@ html[data-theme='damascus'] body {
   50% { opacity: 1; }
 }
 
+@keyframes page-enter {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes heart-pop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.28) rotate(-8deg); }
+  100% { transform: scale(1); }
+}
+
+@keyframes press-in {
+  50% { transform: scale(0.97); }
+}
+
+@keyframes card-press {
+  0% { transform: scale(1); }
+  45% { transform: scale(0.985) translateY(1px); }
+  100% { transform: scale(1); }
+}
+
+.pressable-card,
+.service-card,
+.shopping-product-card,
+.glass-panel-hover {
+  position: relative;
+  isolation: isolate;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 220ms cubic-bezier(0.2, 0.75, 0.25, 1),
+    border-color 180ms ease,
+    box-shadow 220ms ease,
+    background-color 220ms ease;
+}
+
+.pressable-card::after,
+.service-card::after,
+.shopping-product-card::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  z-index: 20;
+  border: 1px solid transparent;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 180ms ease, border-color 180ms ease, box-shadow 220ms ease;
+}
+
+.pressable-card:hover,
+.service-card:hover,
+.shopping-product-card:hover,
+.glass-panel-hover:hover {
+  border-color: color-mix(in srgb, var(--theme-accent) 52%, transparent) !important;
+  box-shadow:
+    0 18px 42px rgba(0, 0, 0, 0.18),
+    0 0 0 1px color-mix(in srgb, var(--theme-accent) 12%, transparent);
+}
+
+.pressable-card:active,
+.service-card:active,
+.shopping-product-card:active,
+.glass-panel-hover:active {
+  animation: card-press 300ms cubic-bezier(0.2, 0.75, 0.25, 1);
+  border-color: var(--theme-accent) !important;
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.16),
+    0 0 0 3px color-mix(in srgb, var(--theme-accent) 28%, transparent),
+    0 0 22px color-mix(in srgb, var(--theme-accent) 22%, transparent);
+}
+
+.pressable-card:active::after,
+.service-card:active::after,
+.shopping-product-card:active::after {
+  border-color: color-mix(in srgb, var(--theme-accent) 80%, white);
+  box-shadow: inset 0 0 18px color-mix(in srgb, var(--theme-accent) 10%, transparent);
+  opacity: 1;
+}
+
+[data-theme='ministry'] .pressable-card:hover,
+[data-theme='ministry'] .service-card:hover,
+[data-theme='ministry'] .shopping-product-card:hover,
+[data-theme='ministry'] .glass-panel-hover:hover {
+  border-color: rgba(23, 58, 50, 0.34) !important;
+  box-shadow:
+    0 18px 38px rgba(35, 54, 47, 0.14),
+    0 0 0 1px rgba(180, 145, 74, 0.10);
+}
+
+[data-theme='ministry'] .pressable-card:active,
+[data-theme='ministry'] .service-card:active,
+[data-theme='ministry'] .shopping-product-card:active,
+[data-theme='ministry'] .glass-panel-hover:active {
+  border-color: #a27f3d !important;
+  box-shadow:
+    0 10px 24px rgba(35, 54, 47, 0.16),
+    0 0 0 3px rgba(180, 145, 74, 0.16),
+    0 0 22px rgba(180, 145, 74, 0.16);
+}
+
+[data-theme='ministry'] .pressable-card:active::after,
+[data-theme='ministry'] .service-card:active::after,
+[data-theme='ministry'] .shopping-product-card:active::after {
+  border-color: rgba(180, 145, 74, 0.72);
+  box-shadow: inset 0 0 18px rgba(180, 145, 74, 0.07);
+}
+
+@keyframes loading-bar {
+  0% { transform: translateX(-120%); }
+  100% { transform: translateX(320%); }
+}
+
 .ambient-glow {
   animation: ambient-pulse 8s ease-in-out infinite;
+}
+
+main {
+  animation: page-enter 360ms ease-out both;
+}
+
+a,
+button,
+input,
+textarea,
+select {
+  transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+  transition-duration: 180ms;
+  transition-timing-function: ease;
+}
+
+button:not(:disabled),
+a[class*="rounded"] {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:not(:disabled):active,
+a[class*="btn-"]:active {
+  animation: press-in 180ms ease;
+}
+
+button:disabled,
+a[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+input:focus,
+textarea:focus,
+select:focus {
+  border-color: var(--theme-accent) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-accent) 15%, transparent) !important;
+  outline: none;
+}
+
+.nav-item,
+.mobile-nav-item,
+.side-rail-link {
+  position: relative;
+}
+
+.nav-item::after,
+.mobile-nav-item::after {
+  content: '';
+  position: absolute;
+  right: 12px;
+  bottom: 4px;
+  left: 12px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--theme-accent);
+  transform: scaleX(0);
+  transition: transform 180ms ease;
+  opacity: 0.75;
+}
+
+.nav-item-active::after,
+.mobile-nav-item-active::after {
+  transform: scaleX(1);
+}
+
+.group.rounded-3xl,
+.glass-panel-hover,
+.group.glass-panel,
+.shopping-product-card,
+.service-card {
+  will-change: transform;
+}
+
+.group.rounded-3xl:hover,
+.glass-panel-hover:hover,
+.shopping-product-card:hover,
+.service-card:hover {
+  transform: translateY(-4px);
+}
+
+.animate-pulse {
+  position: relative;
+  overflow: hidden;
+}
+
+.animate-pulse::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 28%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.12), transparent);
+  animation: loading-bar 1.25s ease-in-out infinite;
+}
+
+.favorite-heart {
+  animation: heart-pop 320ms cubic-bezier(.2,.8,.2,1);
+}
+
+.shopping-product-card img,
+.glass-panel img,
+.group img {
+  transition: transform 500ms cubic-bezier(.2,.75,.25,1), filter 240ms ease;
+}
+
+.shopping-product-card:hover img,
+.glass-panel:hover img,
+.group:hover img {
+  transform: scale(1.025);
 }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+[data-theme='ministry'] .itinerary-planner-page .text-white { color: #173a32 !important; }
+[data-theme='ministry'] .itinerary-planner-page .text-gray-200 { color: #334b43 !important; }
+[data-theme='ministry'] .itinerary-planner-page .text-gray-300,
+[data-theme='ministry'] .itinerary-planner-page .text-gray-400 { color: #40564f !important; }
+[data-theme='ministry'] .itinerary-planner-page .text-gray-500,
+[data-theme='ministry'] .itinerary-planner-page .text-gray-600 { color: #52665f !important; }
+[data-theme='ministry'] .itinerary-planner-page .text-accent { color: #765816 !important; }
+[data-theme='ministry'] .itinerary-planner-page .text-red-200,
+[data-theme='ministry'] .itinerary-planner-page .text-red-300 { color: #a61b1b !important; }
+[data-theme='ministry'] .itinerary-planner-page .text-amber-200 { color: #854d0e !important; }
+
+.scroll-progress-track {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 100;
+  height: 3px;
+  pointer-events: none;
+  background: transparent;
+}
+
+.scroll-progress-track span {
+  display: block;
+  width: var(--scroll-progress, 0%);
+  height: 100%;
+  border-radius: 0 999px 999px 0;
+  background: linear-gradient(90deg, var(--theme-primary), var(--theme-accent));
+  box-shadow: 0 0 14px color-mix(in srgb, var(--theme-accent) 35%, transparent);
+  transition: width 80ms linear;
+}
+
+[data-theme='ministry'] :focus-visible {
+  outline: 3px solid rgba(180, 145, 74, 0.28);
+  outline-offset: 3px;
+}
+
+[data-theme='ministry'] ::selection {
+  color: #173a32;
+  background: #d9c58e;
+}
+
+[data-theme='ministry'] main {
+  isolation: isolate;
+}
+
+[data-theme='ministry'] article,
+[data-theme='ministry'] .glass-panel,
+[data-theme='ministry'] .theme-surface {
+  backface-visibility: hidden;
+}
+
+[data-theme='ministry'] article,
+[data-theme='ministry'] .glass-panel {
+  position: relative;
+}
+
+[data-theme='ministry'] article::before,
+[data-theme='ministry'] .glass-panel::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.34), transparent 38%);
+  opacity: 0.7;
+}
+
+[data-theme='ministry'] article > *,
+[data-theme='ministry'] .glass-panel > * {
+  position: relative;
+  z-index: 1;
+}
+
+[data-theme='ministry'] a:not(.btn-primary):not(.btn-secondary):not(.nav-item):not(.mobile-nav-item) {
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+}
+
+[data-theme='ministry'] a:not(.btn-primary):not(.btn-secondary):not(.nav-item):not(.mobile-nav-item):hover {
+  text-decoration-color: rgba(154, 120, 53, 0.45);
+}
+
+[data-theme='ministry'] input,
+[data-theme='ministry'] textarea,
+[data-theme='ministry'] select {
+  box-shadow: 0 1px 2px rgba(35, 54, 47, 0.025);
+}
+
+[data-theme='ministry'] input:hover,
+[data-theme='ministry'] textarea:hover,
+[data-theme='ministry'] select:hover {
+  border-color: rgba(23, 58, 50, 0.34) !important;
+}
+
+[data-theme='ministry'] input:focus,
+[data-theme='ministry'] textarea:focus,
+[data-theme='ministry'] select:focus {
+  border-color: #a27f3d !important;
+  box-shadow:
+    0 0 0 4px rgba(180, 145, 74, 0.12),
+    0 8px 20px rgba(35, 54, 47, 0.06) !important;
+}
+
+[data-theme='ministry'] button:disabled,
+[data-theme='ministry'] [aria-disabled='true'] {
+  filter: saturate(0.55);
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+[data-theme='ministry'] .fixed.bottom-6.right-8 > button:first-child {
+  border: 1px solid rgba(23, 58, 50, 0.14);
+  background: linear-gradient(135deg, #173a32, #315d50) !important;
+  box-shadow: 0 14px 34px rgba(23, 58, 50, 0.22) !important;
+  animation: float-soft 5.5s ease-in-out infinite;
+}
+
+[data-theme='ministry'] .fixed.bottom-6.right-8 > button:first-child:hover {
+  box-shadow: 0 18px 40px rgba(23, 58, 50, 0.28) !important;
+}
+
+.home-hero-title {
+  font-size: clamp(2.55rem, 5vw, 4.25rem);
+  line-height: 1.12;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.home-hero-title span {
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  overflow: visible;
+  white-space: normal;
+}
+
+[dir='rtl'] .home-hero-title span,
+.home-hero .home-hero-title span {
+  margin-inline: 0;
+}
+
+@media (min-width: 1024px) {
+  .home-hero-title {
+    max-width: 620px;
+  }
+}
+
+@media (max-width: 639px) {
+  .home-hero-title {
+    font-size: clamp(2.25rem, 11vw, 3.25rem);
+  }
+}
+[data-theme='ministry'] .itinerary-planner-page [role='alert'] {
+  color: #8c1d18 !important;
+  background: #fff1f0 !important;
+  border-color: #b42318 !important;
+}
+[data-theme='ministry'] .itinerary-planner-page [role='status'] {
+  color: #166534 !important;
+  background: #edf7ee !important;
+  border-color: #2f855a !important;
+}
+[data-theme='ministry'] .itinerary-planner-page .border-glassBorder {
+  border-color: rgba(23, 58, 50, 0.22) !important;
+}
+[data-theme='ministry'] .itinerary-planner-page .itinerary-day-active {
+  color: #173a32 !important;
+  background: #e9eee8 !important;
+  border-color: #9a7835 !important;
+}
+[data-theme='ministry'] .itinerary-planner-page .btn-primary {
+  color: #ffffff !important;
+  background-image: linear-gradient(135deg, #173a32, #315d50) !important;
+}
+[data-theme='ministry'] .itinerary-planner-page .btn-primary:disabled {
+  opacity: 0.72;
+}
+[data-theme='ministry'] .itinerary-planner-page .itinerary-action-button {
+  color: #173a32 !important;
+  background: #ffffff !important;
+  border-color: rgba(23, 58, 50, 0.24) !important;
+}
+[data-theme='ministry'] .itinerary-planner-page .itinerary-action-button:hover {
+  background: #f0f4ef !important;
+}
+[data-theme='ministry'] .itinerary-planner-page .whatsapp-share-button {
+  color: #ffffff !important;
+  background: #128c7e !important;
+  border-color: #128c7e !important;
+}
+[data-theme='ministry'] .itinerary-planner-page .whatsapp-share-button:hover {
+  background: #0f766e !important;
+}
+[data-theme='ministry'] .itinerary-planner-page footer {
+  background: transparent !important;
+  border-top-color: transparent !important;
 }

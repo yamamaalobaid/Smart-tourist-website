@@ -177,6 +177,10 @@ export const login = async (req: Request, res: Response) => {
       return res.status(401).json({ success: false, message: 'invalid credentials' });
     }
 
+    if (user.isDemoAccount && process.env.NODE_ENV === 'production') {
+      return res.status(401).json({ success: false, message: 'invalid credentials' });
+    }
+
     if (user.isActive === false) {
       return res.status(403).json({
         success: false,

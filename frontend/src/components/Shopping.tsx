@@ -1,110 +1,209 @@
-import { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { ShoppingBag, Search, PlaneTakeoff, Info, Store, Tag, CheckCircle2, ShoppingCart } from 'lucide-react';
-import { travelAssistantService, ShoppingItem } from '../services/travelAssistant';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { ExternalLink, MapPin, Minus, Phone, Plus, Search, ShoppingCart, Store, Tag } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { Link, useNavigate } from 'react-router-dom';
 import Navbar from './Navbar';
-import { useAuthStore } from '../store/authStore';
-import { useNavigate } from 'react-router-dom';
 import { placeService, Place } from '../services/places';
+import { ShoppingOrderItem, travelAssistantService } from '../services/travelAssistant';
+import { useAuthStore } from '../store/authStore';
+import { useI18n } from '../services/i18n';
+
+interface CatalogOptions {
+  colors?: string[];
+  sizes?: string[];
+  customization?: boolean;
+  engravingLabel?: string;
+}
+
+interface CatalogProduct {
+  id: string | number;
+  nameAr?: string;
+  nameEn?: string;
+  descriptionAr?: string;
+  descriptionEn?: string;
+  available?: boolean;
+  price?: number;
+  imageUrl?: string;
+  imageIsActual?: boolean;
+  imageType?: 'photo' | 'illustration';
+  imageSourceUrl?: string;
+  imageAttribution?: string;
+  imageLicense?: string;
+  imageLicenseUrl?: string;
+  options?: CatalogOptions;
+}
+
+interface CartLine extends ShoppingOrderItem {
+  cartKey: string;
+  productName: string;
+}
+
+interface ProductOptions {
+  finish?: string;
+  size?: string;
+  engraving?: string;
+}
+
+const getCatalog = (shop: Place): CatalogProduct[] => {
+  const catalog = shop.serviceDetails?.catalog;
+  if (!Array.isArray(catalog)) return [];
+  return catalog.filter((product): product is CatalogProduct => (
+    product !== null
+    && typeof product === 'object'
+    && (typeof product.id === 'string' || typeof product.id === 'number')
+    && Boolean(product.nameAr || product.nameEn)
+  ));
+};
+
+const getDeliveryLocations = (shop: Place): string[] => {
+  const locations = shop.serviceDetails?.deliveryLocations;
+  return Array.isArray(locations)
+    ? locations.filter((location): location is string => typeof location === 'string' && Boolean(location.trim()))
+    : [];
+};
 
 export default function Shopping() {
   const navigate = useNavigate();
   const { user } = useAuthStore();
-  const [items, setItems] = useState<ShoppingItem[]>([]);
+  const { language } = useI18n();
   const [shops, setShops] = useState<Place[]>([]);
-  const [selectedShop, setSelectedShop] = useState<Place | null>(null);
-  const [catalogItems, setCatalogItems] = useState<ShoppingItem[]>([]);
-  const [selectedItem, setSelectedItem] = useState<ShoppingItem | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [selectedShopId, setSelectedShopId] = useState(
+    () => new URLSearchParams(window.location.search).get('shop') || '',
+  );
+  const [cart, setCart] = useState<CartLine[]>([]);
+  const [productOptions, setProductOptions] = useState<Record<string, ProductOptions>>({});
+  const [deliveryLocation, setDeliveryLocation] = useState('');
+  const [deliveryInstructions, setDeliveryInstructions] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
   const [message, setMessage] = useState('');
-  const [failedImages, setFailedImages] = useState<Set<string | number>>(new Set());
-  const [orderData, setOrderData] = useState({
-    products: [] as string[],
-    pickupAirport: 'مطار دمشق الدولي',
-    hotel: '',
-    providerId: '',
-    shopName: '',
-    finish: '',
-    size: '',
-    engraving: '',
-  });
 
   useEffect(() => {
     placeService.getPlaces({ category: 'shop', limit: 50 })
-      .then((data) => {
-        const providers = data.filter((shop) => shop.isProviderBusiness);
-        setShops(providers);
-        const catalog = providers.flatMap((shop) => {
-          const products = Array.isArray(shop.serviceDetails?.catalog) ? shop.serviceDetails.catalog : [];
-          return products.map((product: any) => ({
-            id: product.id,
-            name: product.nameAr || product.nameEn || 'منتج',
-            type: shop.category === 'shop' ? 'هدية وحرف' : shop.category,
-            available: product.available !== false,
-            shop: shop.nameAr,
-            providerId: shop._id,
-            description: product.descriptionAr || product.descriptionEn || '',
-            price: Number(product.price) || undefined,
-            imageUrl: product.imageIsActual === true ? product.imageUrl : undefined,
-            options: product.options || {},
-          })) as ShoppingItem[];
-        });
-        setCatalogItems(catalog);
-        setItems(catalog);
-        if (providers.length) {
-          const first = providers[0];
-          setSelectedShop(first);
-          setOrderData((current) => ({
-            ...current,
-            providerId: first._id,
-            shopName: first.nameAr,
-          }));
-        }
+      .then(setShops)
+      .catch((requestError: unknown) => {
+        setError(requestError instanceof Error ? requestError.message : 'تعذر تحميل المتاجر');
       })
-      .catch((error: unknown) => {
-        setShops([]);
-        setMessage(error instanceof Error ? error.message : 'تعذر تحميل المتاجر');
-      });
+      .finally(() => setLoading(false));
   }, []);
 
-  const handleSearch = async () => {
-    setLoading(true);
+  const visibleShops = useMemo(() => {
+    const query = searchTerm.trim().toLocaleLowerCase();
+    if (!query) return shops;
+    return shops.filter((shop) => [
+      shop.nameAr,
+      shop.nameEn,
+      shop.descriptionAr,
+      shop.descriptionEn,
+      shop.addressAr,
+      shop.addressEn,
+    ].some((value) => value?.toLocaleLowerCase().includes(query)));
+  }, [searchTerm, shops]);
+
+  const selectedShop = shops.find((shop) => shop._id === selectedShopId) || null;
+  const products = selectedShop ? getCatalog(selectedShop) : [];
+  const deliveryLocations = selectedShop ? getDeliveryLocations(selectedShop) : [];
+  const canOrder = Boolean(
+    selectedShop?.isProviderBusiness
+    && products.length
+    && deliveryLocations.length,
+  );
+  const getPhones = (shop: Place) => [
+    shop.contactPhone,
+    ...(Array.isArray(shop.serviceDetails?.otherPhones)
+      ? shop.serviceDetails.otherPhones.filter((phone: unknown): phone is string => typeof phone === 'string')
+      : []),
+  ].filter((phone): phone is string => Boolean(phone));
+  const phones = selectedShop ? getPhones(selectedShop) : [];
+
+  const selectShop = (shop: Place) => {
+    setSelectedShopId(shop._id);
+    setCart([]);
+    setProductOptions({});
+    setDeliveryLocation('');
+    setDeliveryInstructions('');
+    setError('');
     setMessage('');
-    const query = searchTerm.trim().toLowerCase();
-    setItems(query
-      ? catalogItems.filter((item) => `${item.name} ${item.description || ''} ${item.type} ${item.shop}`.toLowerCase().includes(query))
-      : catalogItems,
-    );
-    setLoading(false);
   };
 
-  const handleOrder = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const updateProductOptions = (productId: string, patch: ProductOptions) => {
+    setProductOptions((current) => ({
+      ...current,
+      [productId]: { ...current[productId], ...patch },
+    }));
+  };
+
+  const addToCart = (product: CatalogProduct) => {
+    const productId = String(product.id);
+    const selectedOptions = productOptions[productId] || {};
+    const customizations = {
+      ...(selectedOptions.finish ? { finish: selectedOptions.finish } : {}),
+      ...(selectedOptions.size ? { size: selectedOptions.size } : {}),
+      ...(selectedOptions.engraving ? { engraving: selectedOptions.engraving } : {}),
+    };
+    const cartKey = `${productId}:${JSON.stringify(customizations)}`;
+
+    setCart((current) => {
+      const currentLine = current.find((line) => line.cartKey === cartKey);
+      if (currentLine) {
+        return current.map((line) => line.cartKey === cartKey
+          ? { ...line, quantity: Math.min(line.quantity + 1, 50) }
+          : line);
+      }
+      return [...current, {
+        productId,
+        cartKey,
+        productName: language === 'en'
+          ? product.nameEn || product.nameAr || ''
+          : product.nameAr || product.nameEn || '',
+        quantity: 1,
+        customizations,
+      }];
+    });
+  };
+
+  const updateQuantity = (cartKey: string, change: number) => {
+    setCart((current) => current
+      .map((line) => line.cartKey === cartKey
+        ? { ...line, quantity: Math.min(50, line.quantity + change) }
+        : line)
+      .filter((line) => line.quantity > 0));
+  };
+
+  const submitOrder = async (event: FormEvent) => {
+    event.preventDefault();
+    setError('');
+    setMessage('');
     if (!user) {
       navigate('/login');
       return;
     }
+    if (!selectedShop || !canOrder || !deliveryLocation || cart.length === 0) {
+      setError('اختر المنتجات ونقطة توصيل متاحة قبل إرسال الطلب.');
+      return;
+    }
+
+    setSubmitting(true);
     try {
-      await travelAssistantService.airportPickupOrder({
-        products: orderData.products,
-        pickupAirport: orderData.pickupAirport,
-        hotel: orderData.hotel,
-        providerId: orderData.providerId,
-        shopName: orderData.shopName,
-        customizations: selectedItem ? {
-          productId: selectedItem.id,
-          productName: selectedItem.name,
-          finish: orderData.finish,
-          size: orderData.size,
-          engraving: orderData.engraving,
-        } : undefined,
+      const response = await travelAssistantService.createShoppingOrder({
+        providerId: selectedShop._id,
+        items: cart.map(({ productId, quantity, customizations }) => ({
+          productId,
+          quantity,
+          customizations,
+        })),
+        deliveryLocation,
+        deliveryInstructions,
       });
-      setOrderData({ products: [], pickupAirport: 'مطار دمشق الدولي', hotel: '', providerId: '', shopName: '', finish: '', size: '', engraving: '' });
-      setSelectedItem(null);
-      setMessage('تم تسجيل طلب الاهتمام. لا يعتبر الطلب شراءً أو تأكيداً للتوصيل؛ يحتاج إلى قبول متجر مشارك.');
-    } catch (error: any) {
-      setMessage(error.response?.data?.message || 'تعذر تسجيل طلب التسوق');
+      setMessage(response.message || 'تم إرسال الطلب إلى المتجر.');
+      setCart([]);
+      setDeliveryInstructions('');
+    } catch (requestError: any) {
+      setError(requestError.response?.data?.message || 'تعذر إرسال الطلب إلى المتجر.');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -112,304 +211,320 @@ export default function Shopping() {
     <div className="min-h-screen bg-background font-cairo text-white">
       <Navbar />
 
-      <div className="max-w-6xl mx-auto px-4 pt-32 pb-20">
-        <motion.div 
+      <main className="mx-auto max-w-6xl px-4 pb-20 pt-32">
+        <motion.header
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="text-center mb-16"
+          className="mb-12 text-center"
         >
-          <div className="inline-flex items-center gap-2 px-4 py-2 bg-accent/10 border border-accent/20 rounded-full text-accent mb-4">
-            <ShoppingBag size={18} />
-            <span className="text-sm font-bold uppercase tracking-wider">دليل التسوق والمقتنيات المحلية</span>
+          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-accent/20 bg-accent/10 px-4 py-2 text-accent">
+            <Store size={18} />
+            <span className="text-sm font-bold">متاجر دمشق</span>
           </div>
-          <h1 className="text-4xl md:text-5xl font-bold mb-4 font-cairo">متاجر ومنتجات دمشق</h1>
-          <p className="text-gray-400 max-w-xl mx-auto">اختر متجرًا تجريبيًا، تصفح كتالوجه، ثم أرسل طلب اهتمام للمراجعة. الأسعار والتوفر يثبتهما المتجر قبل أي شراء.</p>
-        </motion.div>
+          <h1 className="mb-4 text-4xl font-bold md:text-5xl">تسوّق من المتجر مباشرة</h1>
+          <p className="mx-auto max-w-2xl text-gray-400">
+            اختر منتجات متجر مشارك ونقطة توصيل يحددها المزود. يراجع المتجر الطلب ويؤكد السعر والتوفر قبل إتمامه.
+          </p>
+        </motion.header>
 
-        {message && <div role="status" className="mb-8 rounded-xl border border-accent/30 bg-accent/10 p-4 text-accent">{message}</div>}
+        {(error || message) && (
+          <p
+            role={error ? 'alert' : 'status'}
+            className={`mb-6 rounded-xl border p-4 ${error
+              ? 'border-red-500/30 bg-red-500/10 text-red-200'
+              : 'border-green-500/30 bg-green-500/10 text-green-200'}`}
+          >
+            {error || message}
+          </p>
+        )}
 
-        <div className="mb-10">
-          <div className="mb-5 flex items-end justify-between gap-4">
-            <div>
-              <p className="text-sm text-accent">حسابات عرض تجريبية</p>
-              <h2 className="mt-1 text-2xl font-black">اختر متجرًا لعرض منتجاته</h2>
-            </div>
-            {selectedShop && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedShop(null);
-                  setSelectedItem(null);
-                  setOrderData((current) => ({ ...current, products: [], providerId: '', shopName: '', finish: '', size: '', engraving: '' }));
-                }}
-                className="rounded-xl border border-white/10 px-4 py-2 text-sm text-gray-300 hover:border-accent/40"
-              >
-                عرض كل المتاجر
-              </button>
-            )}
-          </div>
-          {shops.length ? (
-            <div className="grid gap-4 md:grid-cols-3">
-              {shops.map((shop) => (
-                <button
-                  type="button"
+        <div className="mb-8 flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3">
+          <Search size={20} className="text-gray-500" />
+          <input
+            type="search"
+            value={searchTerm}
+            onChange={(event) => setSearchTerm(event.target.value)}
+            placeholder="ابحث باسم المتجر أو موقعه أو نشاطه"
+            aria-label="ابحث في المتاجر"
+            className="w-full bg-transparent py-2 text-white outline-none placeholder:text-gray-500"
+          />
+        </div>
+
+        {loading ? (
+          <p className="py-16 text-center text-gray-400">جارٍ تحميل المتاجر...</p>
+        ) : visibleShops.length ? (
+          <section aria-label="متاجر دمشق" className="grid gap-4 md:grid-cols-2">
+            {visibleShops.map((shop, index) => {
+              const isSelected = selectedShopId === shop._id;
+              const shopPhones = getPhones(shop);
+              const orderAvailable = Boolean(shop.isProviderBusiness
+                && getCatalog(shop).length
+                && getDeliveryLocations(shop).length);
+              return (
+                <motion.article
                   key={shop._id}
-                  onClick={() => {
-                    setSelectedShop(shop);
-                    setOrderData((current) => ({
-                      ...current,
-                      providerId: shop._id,
-                      shopName: shop.nameAr,
-                      products: [],
-                      finish: '',
-                      size: '',
-                      engraving: '',
-                    }));
-                    setSelectedItem(null);
-                  }}
-                  className={`rounded-2xl border p-5 text-right transition ${selectedShop?._id === shop._id ? 'border-accent bg-accent/10' : 'border-white/10 bg-white/[0.035] hover:border-accent/40'}`}
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: index * 0.04 }}
+                  className={`rounded-2xl border p-5 transition ${isSelected
+                    ? 'border-accent/50 bg-accent/10'
+                    : 'border-white/10 bg-white/[0.035]'}`}
                 >
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="text-lg font-bold">{shop.nameAr}</p>
-                      <p className="mt-2 text-xs text-gray-500">{shop.addressAr}</p>
+                  <button type="button" onClick={() => selectShop(shop)} className="w-full text-right">
+                    <span className="flex items-start gap-4">
+                      <span className="rounded-xl border border-accent/20 bg-accent/10 p-3 text-accent">
+                        <Store size={22} />
+                      </span>
+                      <span>
+                        <span className="block text-lg font-bold">{language === 'en' ? shop.nameEn || shop.nameAr : shop.nameAr || shop.nameEn}</span>
+                        <span className="mt-1 block text-sm text-gray-400">{language === 'en' ? shop.descriptionEn || shop.descriptionAr || shop.nameEn : shop.descriptionAr || shop.descriptionEn || shop.nameAr}</span>
+                      </span>
+                    </span>
+                  </button>
+
+                  {shop.addressAr && (
+                    <p className="mt-4 flex items-start gap-2 text-sm text-gray-400">
+                      <MapPin size={16} className="mt-0.5 shrink-0 text-accent" />
+                      {language === 'en' ? shop.addressEn || shop.addressAr : shop.addressAr || shop.addressEn}
+                    </p>
+                  )}
+                  {shopPhones.length > 0 && (
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      {shopPhones.map((phone) => (
+                        <a
+                          key={phone}
+                          href={`tel:${phone.replace(/[^\d+]/g, '')}`}
+                          dir="ltr"
+                          className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-sm text-gray-200 hover:border-accent/40 hover:text-accent"
+                        >
+                          <Phone size={14} />
+                          {phone}
+                        </a>
+                      ))}
                     </div>
-                    <span className="rounded-full border border-amber-400/20 bg-amber-500/10 px-3 py-1 text-[10px] font-bold text-amber-200">حساب تجريبي</span>
+                  )}
+                  <div className="mt-4 flex flex-wrap gap-4 border-t border-white/10 pt-4 text-sm">
+                    <Link to={`/places/${shop._id}`} className="inline-flex items-center gap-2 text-accent hover:text-white">
+                      <Store size={14} />
+                      صفحة المتجر
+                    </Link>
+                    {shop.website && (
+                      <a href={shop.website} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-accent hover:text-white">
+                        <ExternalLink size={14} />
+                        موقع المتجر
+                      </a>
+                    )}
+                    {orderAvailable && <span className="text-green-300">استقبال الطلبات والتوصيل متاح</span>}
                   </div>
-                  {shop.serviceDetails?.primary && <p className="mt-4 text-sm text-gray-400">{shop.serviceDetails.primary}</p>}
-                  {shop.contactPhone && <p className="mt-3 text-xs text-accent">{shop.contactPhone}</p>}
-                </button>
-              ))}
-            </div>
-          ) : (
-            <p className="rounded-2xl border border-dashed border-white/15 p-8 text-center text-gray-500">لا يوجد مزودو متاجر معتمدون حاليًا.</p>
-          )}
-        </div>
+                </motion.article>
+              );
+            })}
+          </section>
+        ) : (
+          <p className="rounded-2xl border border-dashed border-white/15 p-10 text-center text-gray-400">
+            {shops.length ? 'لا توجد متاجر تطابق البحث.' : 'لا توجد متاجر مدرجة حالياً.'}
+          </p>
+        )}
 
-        <div className="grid lg:grid-cols-3 gap-8">
-          
-          {/* Main Content: Search & Items */}
-          <div className="lg:col-span-2 space-y-8">
-            {/* Search Bar */}
-            <div className="glass-panel p-6 flex items-center gap-4 border-accent/20">
-              <div className="relative flex-1">
-                <Search size={20} className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500" />
-                <input 
-                  type="text" 
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="ابحث عن هدايا، عطور، أو تحف..."
-                  className="w-full bg-white/5 border border-glassBorder rounded-xl pr-12 pl-4 py-3 focus:outline-none focus:border-accent"
-                />
-              </div>
-              <button 
-                onClick={handleSearch}
-                className="px-8 py-3 bg-accent text-secondary font-bold rounded-xl hover:scale-105 transition-transform"
-              >
-                بحث
-              </button>
-            </div>
+        {selectedShop && (
+          <div className="mt-8 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+            <section className="rounded-2xl border border-white/10 bg-white/[0.035] p-5">
+              <h2 className="mb-5 text-2xl font-bold">
+                {language === 'en'
+                  ? `Products from ${selectedShop.nameEn || selectedShop.nameAr}`
+                  : `منتجات ${selectedShop.nameAr || selectedShop.nameEn}`}
+              </h2>
+              {!selectedShop.isProviderBusiness ? (
+                <p className="rounded-xl border border-white/10 p-5 text-gray-400">
+                  الطلب الإلكتروني غير مفعّل لهذا المتجر. استخدم رقم التواصل الظاهر للتنسيق معه مباشرة.
+                </p>
+              ) : products.length === 0 ? (
+                <p className="rounded-xl border border-white/10 p-5 text-gray-400">
+                  لم يضف المتجر منتجاته للطلب الإلكتروني بعد.
+                </p>
+              ) : (
+                <div className="grid gap-4 md:grid-cols-2">
+                  {products.map((product) => {
+                    const productId = String(product.id);
+                    const options = product.options || {};
+                    const currentOptions = productOptions[productId] || {};
+                    const quantity = cart.reduce(
+                      (total, line) => line.productId === productId ? total + line.quantity : total,
+                      0,
+                    );
+                    const hasImageAttribution = Boolean(
+                      product.imageSourceUrl
+                      && product.imageAttribution
+                      && product.imageLicense
+                      && product.imageLicenseUrl,
+                    );
+                    const imageUrl = product.imageIsActual === true
+                      || product.imageType === 'illustration'
+                      || (product.imageType === 'photo' && hasImageAttribution)
+                      ? product.imageUrl
+                      : undefined;
+                    return (
+                      <article key={productId} className="shopping-product-card rounded-xl border border-white/10 bg-black/10 p-4 transition">
+                        {imageUrl ? (
+                          <>
+                            <img
+                              src={imageUrl}
+                              alt={language === 'en' ? product.nameEn || product.nameAr || '' : product.nameAr || product.nameEn || ''}
+                              loading="lazy"
+                              decoding="async"
+                              className="mb-1 h-56 w-full rounded-lg object-cover"
+                            />
+                            {product.imageType === 'illustration' && (
+                              <p className="mb-4 text-xs text-gray-500">رسم توضيحي للمنتج</p>
+                            )}
+                          </>
+                        ) : (
+                          <div className="mb-4 flex h-40 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03]">
+                            <Tag size={30} className="text-accent/60" />
+                          </div>
+                        )}
+                        <h3 className="text-lg font-bold">{language === 'en' ? product.nameEn || product.nameAr : product.nameAr || product.nameEn}</h3>
+                        {(product.descriptionAr || product.descriptionEn) && (
+                          <p className="mt-2 text-sm leading-6 text-gray-400">{language === 'en' ? product.descriptionEn || product.descriptionAr : product.descriptionAr || product.descriptionEn}</p>
+                        )}
+                        {Number.isFinite(Number(product.price)) && Number(product.price) > 0 && (
+                          <p className="mt-3 text-sm font-bold text-accent">{Number(product.price).toLocaleString('ar-SY')} ل.س</p>
+                        )}
+                        {options.colors?.length ? (
+                          <label className="mt-3 block text-xs text-gray-400">
+                            اللون أو التشطيب
+                            <select
+                              value={currentOptions.finish || ''}
+                              onChange={(event) => updateProductOptions(productId, { finish: event.target.value })}
+                              className="mt-1 w-full rounded-lg border border-white/10 bg-[#111c25] p-2 text-white"
+                            >
+                              <option value="">بدون اختيار</option>
+                              {options.colors.map((color) => <option key={color} value={color}>{color}</option>)}
+                            </select>
+                          </label>
+                        ) : null}
+                        {options.sizes?.length ? (
+                          <label className="mt-3 block text-xs text-gray-400">
+                            المقاس
+                            <select
+                              value={currentOptions.size || ''}
+                              onChange={(event) => updateProductOptions(productId, { size: event.target.value })}
+                              className="mt-1 w-full rounded-lg border border-white/10 bg-[#111c25] p-2 text-white"
+                            >
+                              <option value="">بدون اختيار</option>
+                              {options.sizes.map((size) => <option key={size} value={size}>{size}</option>)}
+                            </select>
+                          </label>
+                        ) : null}
+                        {options.customization && (
+                          <label className="mt-3 block text-xs text-gray-400">
+                            {options.engravingLabel || 'النقش'}
+                            <input
+                              maxLength={100}
+                              value={currentOptions.engraving || ''}
+                              onChange={(event) => updateProductOptions(productId, { engraving: event.target.value })}
+                              className="mt-1 w-full rounded-lg border border-white/10 bg-black/20 p-2 text-white"
+                            />
+                          </label>
+                        )}
+                        <button
+                          type="button"
+                          disabled={product.available === false || !deliveryLocations.length}
+                          onClick={() => addToCart(product)}
+                          className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg bg-accent/10 px-4 py-3 text-sm font-bold text-accent transition hover:bg-accent/20 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <ShoppingCart size={16} />
+                          {product.available === false ? 'غير متاح حالياً' : quantity ? `إضافة كمية (في السلة ${quantity})` : 'أضف إلى الطلب'}
+                        </button>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
 
-            {/* Shopping Items Grid */}
-            {loading ? (
-              <div className="py-20 flex flex-col items-center">
-                <div className="animate-spin w-10 h-10 border-4 border-accent border-t-transparent rounded-full mb-4"></div>
-                <p className="text-gray-500">جاري تصفح المتاجر...</p>
-              </div>
-            ) : !selectedShop ? (
-              <p className="rounded-2xl border border-dashed border-white/15 p-10 text-center text-gray-500">
-                اختر متجرًا من الأعلى لعرض منتجاته.
-              </p>
-            ) : (
-              <div className="grid md:grid-cols-2 gap-6">
-                <AnimatePresence>
-                  {items
-                    .filter((item) => !selectedShop || item.shop === selectedShop.nameAr)
-                    .map((item, index) => (
-                    <motion.div 
-                      key={item.id}
-                      initial={{ opacity: 0, scale: 0.9 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      transition={{ delay: index * 0.1 }}
-                      className="glass-panel p-6 group hover:border-accent/40 transition-all"
+            <form onSubmit={submitOrder} className="h-fit rounded-2xl border border-accent/20 bg-accent/5 p-5">
+              <h2 className="mb-5 text-xl font-bold">طلب التوصيل</h2>
+              {!selectedShop.isProviderBusiness ? (
+                <p className="text-sm leading-6 text-gray-400">هذا المتجر يعرض معلومات التواصل فقط.</p>
+              ) : deliveryLocations.length === 0 ? (
+                <p className="text-sm leading-6 text-gray-400">لم يحدد المتجر نقاط التوصيل بعد.</p>
+              ) : (
+                <>
+                  <div className="space-y-3">
+                    {cart.length ? cart.map((line) => (
+                      <div key={line.cartKey} className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/10 p-3">
+                        <div>
+                          <p className="font-bold">{line.productName}</p>
+                          <p className="text-xs text-gray-400">الكمية: {line.quantity}</p>
+                          {Object.entries(line.customizations || {}).filter(([, value]) => Boolean(value)).map(([key, value]) => (
+                            <p key={`${line.cartKey}-${key}`} className="mt-1 text-xs text-accent">
+                              {key === 'finish' ? 'التشطيب' : key === 'size' ? 'المقاس' : 'النقش'}: {value}
+                            </p>
+                          ))}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button type="button" onClick={() => updateQuantity(line.cartKey, -1)} aria-label={`تقليل كمية ${line.productName}`} className="rounded-lg border border-white/10 p-2 hover:border-accent/40">
+                            <Minus size={14} />
+                          </button>
+                          <span>{line.quantity}</span>
+                          <button type="button" onClick={() => updateQuantity(line.cartKey, 1)} aria-label={`زيادة كمية ${line.productName}`} className="rounded-lg border border-white/10 p-2 hover:border-accent/40">
+                            <Plus size={14} />
+                          </button>
+                        </div>
+                      </div>
+                    )) : (
+                      <p className="rounded-xl border border-white/10 p-4 text-sm text-gray-500">أضف المنتجات التي تريد طلبها.</p>
+                    )}
+                  </div>
+
+                  <label className="mt-5 block text-sm font-bold">
+                    نقطة التوصيل
+                    <select
+                      required
+                      value={deliveryLocation}
+                      onChange={(event) => setDeliveryLocation(event.target.value)}
+                      className="mt-2 w-full rounded-xl border border-white/10 bg-[#111c25] p-3 font-normal text-white"
                     >
-                      {item.imageUrl && !failedImages.has(item.id) ? (
-                        <img
-                          src={item.imageUrl}
-                          alt={item.name}
-                          onError={() => setFailedImages((current) => new Set(current).add(item.id))}
-                          className="mb-5 h-44 w-full rounded-2xl object-cover"
-                        />
-                      ) : (
-                        <div className="mb-5 flex h-44 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.03] text-center text-sm text-gray-500">
-                          صورة المنتج الفعلية غير مضافة من المتجر
-                        </div>
-                      )}
-                      <div className="flex justify-between items-start mb-4">
-                        <div className="p-3 bg-white/5 rounded-xl border border-glassBorder group-hover:bg-accent/10 group-hover:border-accent/20 transition-all">
-                          <Tag size={24} className="text-accent" />
-                        </div>
-                        <span className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest ${
-                          item.available ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-500'
-                        }`}>
-                          {item.available ? 'متوفر' : 'نفذت الكمية'}
-                        </span>
-                      </div>
-                      <h3 className="text-xl font-bold mb-2">{item.name}</h3>
-                      {item.description && <p className="mb-4 min-h-12 text-sm leading-6 text-gray-400">{item.description}</p>}
-                      <div className="flex flex-col gap-2 mb-6">
-                        <div className="flex items-center gap-2 text-gray-500 text-sm">
-                          <Store size={14} />
-                          <span>{item.shop}</span>
-                        </div>
-                        <div className="flex items-center gap-2 text-gray-600 text-xs translate-y-2">
-                           <span className="px-2 py-0.5 bg-white/5 rounded italic">{item.type}</span>
-                        </div>
-                        {item.price && <p className="pt-3 text-sm font-bold text-accent">{item.price.toLocaleString('ar-SY')} ل.س</p>}
-                      </div>
-                      <button 
-                        onClick={() => {
-                          if (item.available) {
-                             setSelectedItem(item);
-                             setOrderData((previous) => ({
-                               ...previous,
-                               products: [item.name],
-                               providerId: item.providerId || '',
-                               shopName: item.shop,
-                               finish: '',
-                               size: '',
-                               engraving: '',
-                             }));
-                          }
-                        }}
-                        disabled={!item.available}
-                        className={`w-full py-3 rounded-xl flex items-center justify-center gap-2 font-bold transition-all ${
-                          item.available 
-                          ? 'bg-white/5 border border-glassBorder hover:border-accent hover:text-accent' 
-                          : 'opacity-50 cursor-not-allowed bg-white/5 border border-glassBorder'
-                        }`}
-                      >
-                        <ShoppingCart size={16} />
-                        إضافة للطلب
-                      </button>
-                    </motion.div>
-                  ))}
-                </AnimatePresence>
-                {items.length === 0 && <p className="col-span-full rounded-xl border border-glassBorder p-8 text-center text-gray-400">لا توجد منتجات مطابقة في هذا المتجر.</p>}
-              </div>
-            )}
+                      <option value="">اختر نقطة من قائمة المتجر</option>
+                      {deliveryLocations.map((location) => <option key={location} value={location}>{location}</option>)}
+                    </select>
+                  </label>
+
+                  <label className="mt-4 block text-sm font-bold">
+                    تعليمات إضافية للتوصيل
+                    <textarea
+                      maxLength={500}
+                      value={deliveryInstructions}
+                      onChange={(event) => setDeliveryInstructions(event.target.value)}
+                      placeholder="تفاصيل تساعد المزود في التسليم، دون تغيير نقطة التوصيل"
+                      className="mt-2 min-h-24 w-full rounded-xl border border-white/10 bg-black/20 p-3 font-normal"
+                    />
+                  </label>
+
+                  <p className="mt-4 text-xs leading-5 text-gray-400">
+                    لا يتم الدفع عبر الموقع حالياً. يرسل المتجر السعر والتوفر أولاً، وتوافق عليه قبل بدء التوصيل.
+                  </p>
+                  <button
+                    type="submit"
+                    disabled={submitting || cart.length === 0 || !deliveryLocation}
+                    className="mt-5 w-full rounded-xl bg-gradient-gold px-4 py-3 font-bold text-secondary disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {submitting ? 'جارٍ إرسال الطلب...' : 'إرسال الطلب إلى المتجر'}
+                  </button>
+                </>
+              )}
+            </form>
           </div>
+        )}
 
-          {/* Right Panel: Airport Pickup Order */}
-          <div className="space-y-6">
-            <motion.div 
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              className="glass-panel p-8 border-accent/30"
-            >
-              <div className="flex items-center gap-3 mb-8">
-                <div className="p-3 bg-accent text-secondary rounded-xl">
-                  <PlaneTakeoff size={24} />
-                </div>
-                <h2 className="text-2xl font-bold font-cairo">طلب اهتمام من متجر</h2>
-              </div>
-              
-              <p className="text-sm text-gray-400 mb-8 italic leading-relaxed">
-                "يمكنك تسجيل طلب اهتمام بمنتجات متجر مشارك. لا يتم الشراء أو ترتيب التوصيل إلا بعد قبول المتجر وتأكيد التفاصيل."
-              </p>
-
-              <form onSubmit={handleOrder} className="space-y-6">
-                {selectedItem?.options && (
-                  <div className="space-y-4 rounded-xl border border-accent/20 bg-accent/5 p-4">
-                    <p className="text-sm font-bold text-accent">تخصيصات المنتج: {selectedItem.name}</p>
-                    {selectedItem.options.colors?.length ? (
-                      <label className="block text-xs text-gray-400">
-                        اللون / التشطيب
-                        <select value={orderData.finish} onChange={(e) => setOrderData({ ...orderData, finish: e.target.value })} className="mt-2 w-full rounded-xl border border-white/10 bg-[#111c25] p-3 text-white">
-                          <option value="">اختر اللون أو التشطيب</option>
-                          {selectedItem.options.colors.map((color) => <option key={color} value={color}>{color}</option>)}
-                        </select>
-                      </label>
-                    ) : null}
-                    {selectedItem.options.sizes?.length ? (
-                      <label className="block text-xs text-gray-400">
-                        المقاس
-                        <select value={orderData.size} onChange={(e) => setOrderData({ ...orderData, size: e.target.value })} className="mt-2 w-full rounded-xl border border-white/10 bg-[#111c25] p-3 text-white">
-                          <option value="">اختر المقاس</option>
-                          {selectedItem.options.sizes.map((size) => <option key={size} value={size}>{size}</option>)}
-                        </select>
-                      </label>
-                    ) : null}
-                    {selectedItem.options.customization && (
-                      <label className="block text-xs text-gray-400">
-                        {selectedItem.options.engravingLabel || 'الاسم أو العبارة المطلوب إضافتها'}
-                        <input value={orderData.engraving} onChange={(e) => setOrderData({ ...orderData, engraving: e.target.value })} placeholder="اكتب التفاصيل..." className="mt-2 w-full rounded-xl border border-white/10 bg-white/5 p-3 text-white" />
-                      </label>
-                    )}
-                  </div>
-                )}
-                <div className="space-y-2">
-                  <label className="text-xs uppercase tracking-widest text-gray-500 font-bold">المنتج المختار</label>
-                  <div className="min-h-[100px] p-4 bg-white/5 border border-glassBorder rounded-xl text-sm font-bold flex flex-wrap gap-2">
-                    {orderData.products.length === 0 ? (
-                      <span className="text-gray-600 italic font-normal">اختر منتجات من القائمة...</span>
-                    ) : (
-                      orderData.products.map((p, i) => (
-                        <span key={i} className="px-3 py-1 bg-accent/20 text-accent rounded-lg flex items-center gap-2">
-                          {p}
-                          <button 
-                            type="button" 
-                            onClick={() => setOrderData(prev => ({...prev, products: prev.products.filter((_, idx) => idx !== i)}))}
-                            className="hover:text-white"
-                          >×</button>
-                        </span>
-                      ))
-                    )}
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-xs uppercase tracking-widest text-gray-500 font-bold px-1">موقع الاستلام المقترح</label>
-                  <input 
-                    type="text" 
-                    value={orderData.pickupAirport}
-                    onChange={(e) => setOrderData({...orderData, pickupAirport: e.target.value})}
-                    className="w-full bg-white/5 border border-glassBorder rounded-xl px-4 py-4 focus:outline-none focus:border-accent text-sm"
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-xs uppercase tracking-widest text-gray-500 font-bold px-1">مكان الإقامة للتواصل</label>
-                  <input 
-                    type="text" 
-                    placeholder="اسم الفندق لتأكيد الهوية"
-                    required
-                    value={orderData.hotel}
-                    onChange={(e) => setOrderData({...orderData, hotel: e.target.value})}
-                    className="w-full bg-white/5 border border-glassBorder rounded-xl px-4 py-4 focus:outline-none focus:border-accent text-sm"
-                  />
-                </div>
-
-                <button 
-                  type="submit" 
-                  disabled={orderData.products.length === 0}
-                  className="w-full py-4 bg-gradient-gold text-secondary font-bold rounded-2xl hover:shadow-[0_0_20px_rgba(212,175,55,0.4)] transition-all flex items-center justify-center gap-2 disabled:opacity-50"
-                >
-                  <CheckCircle2 size={20} />
-                  إرسال طلب الاهتمام
-                </button>
-              </form>
-            </motion.div>
-
-            <div className="p-6 bg-white/5 border border-glassBorder rounded-2xl flex gap-4">
-              <Info size={24} className="text-accent shrink-0" />
-              <p className="text-[10px] text-gray-500 leading-relaxed font-bold">
-                الطلبات تمر عبر المتجر المختار المعتمد تجريبيًا. لا يعد الطلب شراءً نهائيًا حتى يوافق المزود ويؤكد التوفر والسعر.
-              </p>
-            </div>
-          </div>
+        <div className="mt-10 rounded-2xl border border-accent/20 bg-accent/5 p-6 text-center">
+          <p className="mb-4 text-gray-300">أصحاب المتاجر الراغبون بإضافة منتجاتهم ونقاط التوصيل يمكنهم تقديم طلب مزود.</p>
+          <Link to="/register" className="inline-flex rounded-xl bg-accent px-5 py-3 font-bold text-secondary transition hover:brightness-110">
+            التسجيل كمزود
+          </Link>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

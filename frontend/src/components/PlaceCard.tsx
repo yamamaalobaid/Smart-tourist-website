@@ -80,7 +80,7 @@ export default function PlaceCard({ place, onFavorite }: PlaceCardProps) {
   };
 
   return (
-    <div className="glass-panel glass-panel-hover group flex h-full flex-col overflow-hidden font-outfit">
+    <div className="pressable-card glass-panel glass-panel-hover group flex h-full flex-col overflow-hidden font-outfit">
       {favoriteError && (
         <p role="alert" className="border-b border-red-500/20 bg-red-500/10 px-4 py-2 text-xs text-red-200">
           {favoriteError}
@@ -109,9 +109,10 @@ export default function PlaceCard({ place, onFavorite }: PlaceCardProps) {
           onClick={handleFavorite}
           disabled={favoriteBusy}
           aria-label={isFavorite ? t('home_remove_favorite') : t('add_favorite')}
+          aria-pressed={isFavorite}
           className="absolute right-4 top-4 z-10 rounded-xl border border-white/10 bg-black/35 p-2.5 text-white shadow-lg backdrop-blur-md transition hover:border-red-300/40 hover:bg-red-500/20"
         >
-          <Heart className={`h-5 w-5 transition-transform group-hover:scale-110 ${isFavorite ? 'fill-red-400 text-red-400' : ''}`} />
+          <Heart className={`h-5 w-5 transition-transform group-hover:scale-110 ${isFavorite ? 'favorite-heart fill-red-400 text-red-400' : ''}`} />
         </button>
 
         {/* Category Badge */}
@@ -127,15 +128,15 @@ export default function PlaceCard({ place, onFavorite }: PlaceCardProps) {
         <p className="text-sm text-gray-400 line-clamp-2 mb-4 leading-relaxed font-light">{language === 'ar' ? place.descriptionAr : place.descriptionEn}</p>
 
         {/* Rating */}
-        <div className="flex items-center gap-2 mb-4">
-          <div className="flex items-center gap-1 rounded-lg bg-accent/10 px-2 py-1">
-            <Star className={`w-4 h-4 ${place.totalReviews ? 'fill-accent text-accent' : 'text-gray-500'}`} />
-            {place.totalReviews ? (
+        {place.totalReviews > 0 && (
+          <div className="flex items-center gap-2 mb-4">
+            <div className="flex items-center gap-1 rounded-lg bg-accent/10 px-2 py-1">
+              <Star className="w-4 h-4 fill-accent text-accent" />
               <span className="text-white font-medium ml-1">{Number(place.averageRating).toFixed(1)}</span>
-            ) : null}
+            </div>
+            <span className="text-sm text-gray-500 font-light">({place.totalReviews} {t('rating_reviews')})</span>
           </div>
-          {place.totalReviews > 0 && <span className="text-sm text-gray-500 font-light">({place.totalReviews} {t('rating_reviews')})</span>}
-        </div>
+        )}
 
         {/* Location */}
         <div className="flex items-start gap-2 text-gray-400 text-sm mb-6 mt-auto font-light">

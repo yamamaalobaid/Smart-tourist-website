@@ -198,7 +198,7 @@ export default function Explore() {
              animate={{ opacity: 1, y: 0 }}
              className="page-header-title mb-6 text-gradient"
           >
-             استكشف دمشق 🌍
+             استكشف دمشق
           </motion.h1>
           <motion.form 
             initial={{ opacity: 0, y: 20 }}

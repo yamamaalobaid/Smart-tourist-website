@@ -492,7 +492,7 @@ export const seedDatabase = async () => {
         website: 'https://www.damascus-citadel.org',
         averageRating: 4.6,
         totalReviews: 189,
-        featuredImage: 'https://upload.wikimedia.org/wikipedia/commons/3/38/Damascus_Citadel_10.jpg',
+        featuredImage: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f8/Damascus_Citadel_western_wall_right_7926.jpg/1280px-Damascus_Citadel_western_wall_right_7926.jpg',
         isActive: true,
         createdAt: now,
         updatedAt: now,
@@ -1080,7 +1080,7 @@ export const seedDatabase = async () => {
     ];
 
     const allPlaces = [...places, ...realDamascusPlaces, ...providerPlaces, ...expandedProviderPlaces]
-      .map(sanitizePlaceImage);
+      .map((place) => sanitizePlaceImage({ ...place, averageRating: 0, totalReviews: 0 }));
     await Place.insertMany(allPlaces);
     console.log(`✅ Places bulk-inserted (${allPlaces.length} places; unverified images removed)`);
 
@@ -1493,8 +1493,7 @@ export const seedDatabase = async () => {
       { placeId: '507f1f77bcf86cd799439076', userId: '507f1f77bcf86cd799439016', rating: 5, commentAr: 'مرشد ممتاز ويعرف تاريخ دمشق جيداً.', commentEn: 'Excellent guide with great knowledge of Damascus history.', visitDate: new Date('2026-02-12'), createdAt: now, updatedAt: now },
     );
 
-    await Review.insertMany(reviews);
-    console.log('✅ Reviews bulk-inserted (25+ reviews)');
+    console.log('ℹ️ Demo reviews are not seeded; ratings remain empty until visitors submit reviews.');
 
     // Favorites - 30+ favorites
     const favorites = [

@@ -5,7 +5,8 @@
     "dev": "ts-node-dev --prefer-ts-exts --respawn --transpile-only src/app.ts",
     "sync-real-data": "ts-node --preferTsExts src/scripts/syncVerifiedDamascusData.ts",
     "create-demo-providers": "ts-node --preferTsExts src/scripts/createDemoProviderAccounts.ts",
-    "sync-shop-catalogs": "ts-node --preferTsExts src/scripts/syncShopCatalogs.ts",
+    "sync-shop-directory": "ts-node --preferTsExts src/scripts/syncShopCatalogs.ts",
+    "seed-demo-shopping": "ts-node --preferTsExts src/scripts/seedDemoShopping.ts",
     "lint": "eslint src/**/*.ts",
     "lint:fix": "eslint src/**/*.ts --fix"
   },

@@ -15,7 +15,7 @@ export default function SharedItinerary() {
 
   useEffect(() => {
     if (!id) return;
-    itinerariesService.getItinerary(Number(id))
+    itinerariesService.getItinerary(id)
       .then(setItinerary)
       .catch((requestError: any) => setError(requestError.response?.data?.message || 'تعذر تحميل المسار المشترك'));
   }, [id]);
@@ -28,7 +28,7 @@ export default function SharedItinerary() {
     if (!id) return;
     setCopying(true);
     try {
-      await itinerariesService.copyItinerary(Number(id));
+      await itinerariesService.copyItinerary(id);
       navigate('/itineraries/saved');
     } catch (requestError: any) {
       setError(requestError.response?.data?.message || 'تعذر نسخ المسار');
@@ -64,8 +64,14 @@ export default function SharedItinerary() {
                       <div key={item._id || item.id || index} className="flex items-start gap-3 rounded-xl border border-white/10 bg-white/[0.035] p-4">
                         <MapPin size={16} className="mt-1 shrink-0 text-accent" />
                         <div>
-                          <p className="font-bold">{item.placeId?.nameAr || item.placeId?.nameEn || 'مكان سياحي'}</p>
-                          {(item.startTime || item.notes) && <p className="mt-1 text-sm text-gray-500">{item.startTime}{item.startTime && item.notes ? ' — ' : ''}{item.notes}</p>}
+                          <p className="font-bold">{item.place?.nameAr || item.place?.nameEn || 'مكان سياحي'}</p>
+                          {(item.startTime || item.endTime || item.place?.addressAr || item.notes) && (
+                            <p className="mt-1 text-sm text-gray-500">
+                              {[item.startTime && item.endTime ? `${item.startTime}–${item.endTime}` : item.startTime || item.endTime, item.place?.addressAr, item.notes]
+                                .filter(Boolean)
+                                .join(' — ')}
+                            </p>
+                          )}
                         </div>
                       </div>
                     ))}

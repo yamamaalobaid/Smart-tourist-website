@@ -1,8 +1,8 @@
 import apiClient from './api';
 
 export interface Itinerary {
-  id: number;
-  userId: number;
+  id: string;
+  userId: string;
   titleAr: string;
   titleEn?: string;
   descriptionAr?: string;
@@ -15,7 +15,7 @@ export interface Itinerary {
   createdAt: string;
   updatedAt: string;
   user?: {
-    id: number;
+    id: string;
     firstName: string;
     lastName: string;
     avatarUrl?: string;
@@ -24,8 +24,8 @@ export interface Itinerary {
 }
 
 export interface ItineraryDay {
-  id: number;
-  itineraryId: number;
+  id: string;
+  itineraryId: string;
   dayNumber: number;
   date: string;
   titleAr?: string;
@@ -35,16 +35,16 @@ export interface ItineraryDay {
 }
 
 export interface ItineraryItem {
-  id: number;
-  itineraryDayId: number;
-  placeId: number;
+  id: string;
+  itineraryDayId: string;
+  placeId: string;
   startTime?: string;
   endTime?: string;
   transportMode?: string;
   notes?: string;
   orderIndex: number;
   place?: {
-    id: number;
+    id: string;
     nameAr: string;
     nameEn: string;
     category: string;
@@ -60,6 +60,66 @@ export interface ShareResponse {
   itinerary: Itinerary;
 }
 
+export interface ItineraryInput {
+  titleAr: string;
+  titleEn?: string;
+  descriptionAr?: string;
+  descriptionEn?: string;
+  startDate: string;
+  endDate: string;
+  isPublic?: boolean;
+  days?: Array<{
+    dayNumber: number;
+    date: string;
+    items: Array<{
+      placeId: string;
+      startTime: string;
+      endTime: string;
+      transportMode?: string;
+      notes?: string;
+      orderIndex: number;
+    }>;
+  }>;
+}
+
+const normalizeItem = (item: any): ItineraryItem => {
+  const placeValue = item?.place || item?.placeId;
+  const populatedPlace = placeValue && typeof placeValue === 'object' ? placeValue : undefined;
+  return {
+    ...item,
+    id: String(item?.id || item?._id || ''),
+    itineraryDayId: String(item?.itineraryDayId?._id || item?.itineraryDayId || ''),
+    placeId: String(populatedPlace?._id || item?.placeId || ''),
+    place: populatedPlace
+      ? {
+          ...populatedPlace,
+          id: String(populatedPlace.id || populatedPlace._id || ''),
+        }
+      : undefined,
+  };
+};
+
+const normalizeDay = (day: any): ItineraryDay => ({
+  ...day,
+  id: String(day?.id || day?._id || ''),
+  itineraryId: String(day?.itineraryId?._id || day?.itineraryId || ''),
+  items: Array.isArray(day?.items) ? day.items.map(normalizeItem) : [],
+});
+
+const normalizeItinerary = (itinerary: any): Itinerary => {
+  const userValue = itinerary?.user || itinerary?.userId;
+  const populatedUser = userValue && typeof userValue === 'object' ? userValue : undefined;
+  return {
+    ...itinerary,
+    id: String(itinerary?.id || itinerary?._id || ''),
+    userId: String(populatedUser?._id || itinerary?.userId || ''),
+    user: populatedUser
+      ? { ...populatedUser, id: String(populatedUser.id || populatedUser._id || '') }
+      : itinerary?.user,
+    days: Array.isArray(itinerary?.days) ? itinerary.days.map(normalizeDay) : [],
+  };
+};
+
 export const itinerariesService = {
   // Get user's itineraries
   getUserItineraries: async (params?: {
@@ -68,7 +128,7 @@ export const itinerariesService = {
     isPublic?: boolean;
   }): Promise<{ data: Itinerary[]; count: number; pagination: any }> => {
     const response = await apiClient.get('/itineraries/me', { params });
-    return response.data;
+    return { ...response.data, data: (response.data.data || []).map(normalizeItinerary) };
   },
 
   // Get public itineraries
@@ -78,61 +138,59 @@ export const itinerariesService = {
     search?: string;
   }): Promise<{ data: Itinerary[]; count: number; pagination: any }> => {
     const response = await apiClient.get('/itineraries/public', { params });
-    return response.data;
+    return { ...response.data, data: (response.data.data || []).map(normalizeItinerary) };
   },
 
   // Get single itinerary
-  getItinerary: async (id: number): Promise<Itinerary> => {
+  getItinerary: async (id: string): Promise<Itinerary> => {
     const response = await apiClient.get(`/itineraries/${id}`);
-    return response.data.data;
+    return normalizeItinerary(response.data.data);
   },
 
   // Create itinerary
-  createItinerary: async (data: {
-    titleAr: string;
-    titleEn?: string;
-    descriptionAr?: string;
-    descriptionEn?: string;
-    startDate: string;
-    endDate: string;
-    isPublic?: boolean;
-    days?: any[];
-  }): Promise<Itinerary> => {
+  createItinerary: async (data: ItineraryInput): Promise<Itinerary> => {
     const response = await apiClient.post('/itineraries', data);
-    return response.data.data;
+    return normalizeItinerary(response.data.data);
   },
 
   // Update itinerary
-  updateItinerary: async (id: number, data: Partial<Itinerary>): Promise<Itinerary> => {
+  updateItinerary: async (id: string, data: ItineraryInput): Promise<Itinerary> => {
     const response = await apiClient.put(`/itineraries/${id}`, data);
-    return response.data.data;
+    return normalizeItinerary(response.data.data);
   },
 
   // Delete itinerary
-  deleteItinerary: async (id: number): Promise<void> => {
+  deleteItinerary: async (id: string): Promise<void> => {
     await apiClient.delete(`/itineraries/${id}`);
   },
 
   // Like itinerary
-  likeItinerary: async (id: number): Promise<{ likesCount: number }> => {
+  likeItinerary: async (id: string): Promise<{ likesCount: number }> => {
     const response = await apiClient.post(`/itineraries/${id}/like`);
     return response.data.data;
   },
 
   // Share itinerary
-  shareItinerary: async (id: number): Promise<ShareResponse> => {
+  shareItinerary: async (id: string): Promise<ShareResponse> => {
     const response = await apiClient.get(`/itineraries/${id}/share`);
-    return response.data.data;
+    const rawShareUrl = response.data.data.shareUrl || `/itineraries/shared/${id}`;
+    return {
+      ...response.data.data,
+      shareUrl: /^https?:\/\//i.test(rawShareUrl)
+        ? rawShareUrl
+        : `${window.location.origin}${rawShareUrl.startsWith('/') ? rawShareUrl : `/${rawShareUrl}`}`,
+      itinerary: normalizeItinerary(response.data.data.itinerary),
+    };
   },
 
   // Copy itinerary
-  copyItinerary: async (id: number): Promise<Itinerary> => {
+  copyItinerary: async (id: string): Promise<Itinerary> => {
     const response = await apiClient.post(`/itineraries/${id}/copy`);
-    return response.data.data;
+    return normalizeItinerary(response.data.data);
   },
 
   // Add day to itinerary
-  addDayToItinerary: async (id: number, data: {
+  addDayToItinerary: async (id: string, data: {
     dayNumber: number;
     date?: string;
     titleAr?: string;
@@ -140,12 +198,12 @@ export const itinerariesService = {
     notes?: string;
   }): Promise<ItineraryDay> => {
     const response = await apiClient.post(`/itineraries/${id}/days`, data);
-    return response.data.data;
+    return normalizeDay(response.data.data);
   },
 
   // Add item to day
-  addItemToDay: async (dayId: number, data: {
-    placeId: number;
+  addItemToDay: async (dayId: string, data: {
+    placeId: string;
     startTime?: string;
     endTime?: string;
     transportMode?: string;
@@ -153,6 +211,6 @@ export const itinerariesService = {
     orderIndex?: number;
   }): Promise<ItineraryItem> => {
     const response = await apiClient.post(`/itineraries/days/${dayId}/items`, data);
-    return response.data.data;
+    return normalizeItem(response.data.data);
   },
 };

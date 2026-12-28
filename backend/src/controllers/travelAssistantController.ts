@@ -1,9 +1,13 @@
 import { Request, Response } from 'express';
-import { AnalyticsEvent, Booking, Business, MedicationSchedule, Place, Review, ServiceRequest } from '../models';
+import mongoose from 'mongoose';
+import { AnalyticsEvent, Booking, Business, MedicationSchedule, Notification, Place, Review, ServiceRequest } from '../models';
 import ReferenceData from '../models/ReferenceData.mongo';
 
 const hasVerifiedSource = (data: unknown): data is Record<string, any> =>
   Boolean(data && typeof data === 'object' && 'sourceUrl' in data && 'verifiedAt' in data);
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  Boolean(value && typeof value === 'object' && !Array.isArray(value));
 
 const getVerifiedProviderPlaceFilter = async () => {
   const businesses = await Business.find({ status: 'approved', isVerified: true }).select('_id').lean();
@@ -49,41 +53,127 @@ export const searchShopping = async (req: Request, res: Response) => {
   return res.json({ success: true, data: found });
 };
 
-export const airportPickupOrder = async (req: Request, res: Response) => {
-  const { products, pickupAirport, hotel, providerId, shopName, customizations } = req.body;
+export const createShoppingOrder = async (req: Request, res: Response) => {
+  const { providerId, items, deliveryLocation, deliveryInstructions } = req.body;
 
-  if (!products || !Array.isArray(products) || products.length === 0) {
-    return res.status(400).json({ success: false, message: 'يرجى إدخال المنتجات المطلوبة' });
+  if (typeof providerId !== 'string' || !mongoose.isValidObjectId(providerId)) {
+    return res.status(400).json({ success: false, message: 'اختر متجراً مشاركاً لاستلام الطلب' });
   }
-  if (providerId) {
-    const providerPlace = await Place.findOne({
-      _id: providerId,
-      category: 'shop',
-      isProviderBusiness: true,
-      isActive: true,
-    }).lean();
-    if (!providerPlace) {
-      return res.status(409).json({ success: false, message: 'المتجر غير معتمد أو غير متاح حالياً' });
+  if (!Array.isArray(items) || items.length === 0 || items.length > 30) {
+    return res.status(400).json({ success: false, message: 'أضف منتجات صالحة إلى الطلب' });
+  }
+  if (typeof deliveryLocation !== 'string' || !deliveryLocation.trim()) {
+    return res.status(400).json({ success: false, message: 'اختر نقطة التوصيل التي حددها المتجر' });
+  }
+  if (deliveryInstructions !== undefined && (
+    typeof deliveryInstructions !== 'string' || deliveryInstructions.trim().length > 500
+  )) {
+    return res.status(400).json({ success: false, message: 'ملاحظات التوصيل يجب ألا تتجاوز 500 حرف' });
+  }
+
+  const providerPlace = await Place.findOne({
+    _id: providerId,
+    category: 'shop',
+    isProviderBusiness: true,
+    isActive: true,
+    ...(process.env.NODE_ENV === 'production' ? { isDemoData: { $ne: true } } : {}),
+  }).lean();
+  if (!providerPlace?.providerBusinessId) {
+    return res.status(409).json({ success: false, message: 'المتجر لا يستقبل الطلبات الإلكترونية حالياً' });
+  }
+  const business = await Business.findOne({
+    _id: providerPlace.providerBusinessId,
+    status: 'approved',
+    isVerified: true,
+  }).select('_id').lean();
+  if (!business) {
+    return res.status(409).json({ success: false, message: 'المتجر لا يستقبل الطلبات الإلكترونية حالياً' });
+  }
+
+  const serviceDetails = isRecord(providerPlace.serviceDetails) ? providerPlace.serviceDetails : {};
+  const deliveryLocations = Array.isArray(serviceDetails.deliveryLocations)
+    ? serviceDetails.deliveryLocations.filter((location): location is string => typeof location === 'string')
+    : [];
+  const selectedLocation = deliveryLocations.find((location) => location === deliveryLocation.trim());
+  if (!selectedLocation) {
+    return res.status(409).json({ success: false, message: 'نقطة التوصيل المختارة غير متاحة لدى هذا المتجر' });
+  }
+
+  const catalog = Array.isArray(serviceDetails.catalog)
+    ? serviceDetails.catalog.filter(isRecord)
+    : [];
+  const orderItems: Array<Record<string, unknown>> = [];
+  for (const rawItem of items) {
+    if (!isRecord(rawItem) || typeof rawItem.productId !== 'string') {
+      return res.status(400).json({ success: false, message: 'أحد المنتجات في الطلب غير صالح' });
     }
+    const quantity = Number(rawItem.quantity);
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 50) {
+      return res.status(400).json({ success: false, message: 'كمية المنتج يجب أن تكون بين 1 و50' });
+    }
+
+    const product = catalog.find((entry) => String(entry.id || '') === rawItem.productId);
+    if (!product || product.available === false) {
+      return res.status(409).json({ success: false, message: 'أحد المنتجات لم يعد متاحاً لدى المتجر' });
+    }
+    const productName = product.nameAr || product.nameEn;
+    if (typeof productName !== 'string' || !productName.trim()) {
+      return res.status(409).json({ success: false, message: 'بيانات أحد المنتجات غير مكتملة لدى المتجر' });
+    }
+
+    const productOptions = isRecord(product.options) ? product.options : {};
+    const submittedOptions = isRecord(rawItem.customizations) ? rawItem.customizations : {};
+    const customizations: Record<string, string> = {};
+    const finish = typeof submittedOptions.finish === 'string' ? submittedOptions.finish.trim() : '';
+    const size = typeof submittedOptions.size === 'string' ? submittedOptions.size.trim() : '';
+    const engraving = typeof submittedOptions.engraving === 'string' ? submittedOptions.engraving.trim() : '';
+    const availableColors = Array.isArray(productOptions.colors) ? productOptions.colors : [];
+    const availableSizes = Array.isArray(productOptions.sizes) ? productOptions.sizes : [];
+
+    if (finish && !availableColors.includes(finish)) {
+      return res.status(400).json({ success: false, message: `خيار التشطيب غير متاح للمنتج: ${productName}` });
+    }
+    if (size && !availableSizes.includes(size)) {
+      return res.status(400).json({ success: false, message: `خيار المقاس غير متاح للمنتج: ${productName}` });
+    }
+    if (engraving && (productOptions.customization !== true || engraving.length > 100)) {
+      return res.status(400).json({ success: false, message: `خيار النقش غير متاح للمنتج: ${productName}` });
+    }
+    if (finish) customizations.finish = finish;
+    if (size) customizations.size = size;
+    if (engraving) customizations.engraving = engraving;
+
+    orderItems.push({
+      productId: rawItem.productId,
+      productName: productName.trim(),
+      quantity,
+      customizations,
+    });
   }
 
+  const instructions = typeof deliveryInstructions === 'string' ? deliveryInstructions.trim() : '';
   const request = await ServiceRequest.create({
     requestType: 'shopping',
     userId: (req as any).user.id,
     status: 'pending',
     details: {
-      products,
-      pickupAirport,
-      hotel,
-      providerId: providerId || null,
-      shopName: shopName || null,
-      customizations: customizations && typeof customizations === 'object' ? customizations : {},
+      providerId: providerPlace._id.toString(),
+      shopName: providerPlace.nameAr,
+      items: orderItems,
+      deliveryLocation: selectedLocation,
+      deliveryInstructions: instructions,
     },
   });
   return res.status(201).json({
     success: true,
-    message: 'تم استلام طلب التسوق للمطار',
-    data: { orderId: request._id.toString(), products, pickupAirport, hotel, status: request.status },
+    message: 'تم إرسال الطلب إلى المتجر، وسيؤكد السعر والتوفر قبل إتمامه',
+    data: {
+      orderId: request._id.toString(),
+      shopName: providerPlace.nameAr,
+      items: orderItems,
+      deliveryLocation: selectedLocation,
+      status: request.status,
+    },
   });
 };
 
@@ -124,19 +214,48 @@ export const getNearbyHealthFacilities = async (req: Request, res: Response) => 
   return res.json({ success: true, data: places });
 };
 
-export const addMedicationSchedule = async (req: Request, res: Response) => {
-  const { medicationName, dosage, schedule } = req.body;
+const validateMedicationInput = (body: any): {
+  medicationName: string;
+  dosage: string;
+  schedule: Record<string, unknown>;
+  timezone: string;
+} | { error: string } => {
+  const medicationName = typeof body?.medicationName === 'string' ? body.medicationName.trim() : '';
+  const dosage = typeof body?.dosage === 'string' ? body.dosage.trim() : '';
+  const timezone = typeof body?.timezone === 'string' && body.timezone.trim() ? body.timezone.trim() : 'UTC';
+  const schedule = body?.schedule;
 
-  if (!medicationName || !dosage || !schedule) {
-    return res.status(400).json({ success: false, message: 'بيانات الدواء غير مكتملة' });
+  if (!medicationName || !dosage || !isRecord(schedule)) {
+    return { error: 'بيانات الدواء غير مكتملة' };
   }
+  if (medicationName.length > 100) return { error: 'اسم الدواء طويل جداً' };
+  if (dosage.length > 100) return { error: 'الجرعة طويلة جداً' };
+  if (timezone.length > 100) return { error: 'المنطقة الزمنية غير صالحة' };
+
+  const time = typeof schedule.time === 'string' ? schedule.time.trim() : '';
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
+    return { error: 'وقت الدواء يجب أن يكون بصيغة HH:MM' };
+  }
+  const repeat = typeof schedule.repeat === 'string' ? schedule.repeat : 'daily';
+  if (!['daily', 'weekly'].includes(repeat)) {
+    return { error: 'تكرار الدواء غير صالح' };
+  }
+  return { medicationName, dosage, schedule: { time, repeat }, timezone };
+};
+
+export const addMedicationSchedule = async (req: Request, res: Response) => {
+  const validation = validateMedicationInput(req.body);
+  if ('error' in validation) {
+    return res.status(400).json({ success: false, message: validation.error });
+  }
+  const { medicationName, dosage, schedule, timezone } = validation;
 
   const record = await MedicationSchedule.create({
     userId: (req as any).user.id,
     medicationName,
     dosage,
     schedule,
-    timezone: req.body.timezone || 'UTC',
+    timezone,
   });
 
   return res.status(201).json({ success: true, message: 'تم إضافة جدول الدواء', data: record });
@@ -144,7 +263,51 @@ export const addMedicationSchedule = async (req: Request, res: Response) => {
 
 export const getMedicationSchedules = async (req: Request, res: Response) => {
   const data = await MedicationSchedule.find({ userId: (req as any).user.id }).sort({ createdAt: -1 }).lean();
-  return res.json({ success: true, data });
+  return res.json({
+    success: true,
+    data: data.map((record: any) => ({
+      ...record,
+      id: record._id?.toString(),
+    })),
+  });
+};
+
+export const updateMedicationSchedule = async (req: Request, res: Response) => {
+  if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+    return res.status(404).json({ success: false, message: 'جدول الدواء غير موجود' });
+  }
+  const validation = validateMedicationInput(req.body);
+  if ('error' in validation) {
+    return res.status(400).json({ success: false, message: validation.error });
+  }
+  const { medicationName, dosage, schedule, timezone } = validation;
+
+  const record = await MedicationSchedule.findOneAndUpdate(
+    { _id: req.params.id, userId: (req as any).user.id },
+    { medicationName, dosage, schedule, timezone: timezone || 'UTC' },
+    { new: true, runValidators: true },
+  ).lean();
+
+  if (!record) {
+    return res.status(404).json({ success: false, message: 'جدول الدواء غير موجود أو لا تملك صلاحية تعديله' });
+  }
+  return res.json({ success: true, message: 'تم تعديل جدول الدواء', data: { ...record, id: (record as any)._id?.toString() } });
+};
+
+export const deleteMedicationSchedule = async (req: Request, res: Response) => {
+  if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+    return res.status(404).json({ success: false, message: 'جدول الدواء غير موجود' });
+  }
+
+  const record = await MedicationSchedule.findOneAndDelete({
+    _id: req.params.id,
+    userId: (req as any).user.id,
+  }).lean();
+
+  if (!record) {
+    return res.status(404).json({ success: false, message: 'جدول الدواء غير موجود أو لا تملك صلاحية حذفه' });
+  }
+  return res.json({ success: true, message: 'تم حذف جدول الدواء' });
 };
 
 export const getRequiredVaccinations = async (req: Request, res: Response) => {
@@ -218,7 +381,7 @@ export const getUserServiceRequests = async (req: Request, res: Response) => {
 
 export const cancelServiceRequest = async (req: Request, res: Response) => {
   const request = await ServiceRequest.findOneAndUpdate(
-    { _id: req.params.id, userId: (req as any).user.id, status: 'pending' },
+    { _id: req.params.id, userId: (req as any).user.id, status: { $in: ['pending', 'quoted'] } },
     { status: 'cancelled' },
     { new: true },
   );
@@ -228,6 +391,58 @@ export const cancelServiceRequest = async (req: Request, res: Response) => {
   return res.json({
     success: true,
     message: 'تم إلغاء الطلب بنجاح',
+    data: {
+      id: request._id.toString(),
+      requestType: request.requestType,
+      status: request.status,
+      details: request.details,
+      createdAt: request.createdAt,
+      updatedAt: request.updatedAt,
+    },
+  });
+};
+
+export const respondToShoppingQuote = async (req: Request, res: Response) => {
+  if (typeof req.body.accepted !== 'boolean') {
+    return res.status(400).json({ success: false, message: 'اختر الموافقة على السعر أو رفضه' });
+  }
+  const request = await ServiceRequest.findOne({
+    _id: req.params.id,
+    userId: (req as any).user.id,
+    requestType: 'shopping',
+    status: 'quoted',
+  });
+  if (!request) {
+    return res.status(409).json({ success: false, message: 'عرض السعر غير موجود أو تمت معالجته' });
+  }
+
+  request.status = req.body.accepted ? 'confirmed' : 'cancelled';
+  request.details = {
+    ...request.details,
+    customerRespondedAt: new Date().toISOString(),
+  };
+  await request.save();
+
+  const providerId = typeof request.details.providerId === 'string' ? request.details.providerId : '';
+  const place = providerId ? await Place.findById(providerId).select('providerBusinessId').lean() : null;
+  const business = place?.providerBusinessId
+    ? await Business.findById(place.providerBusinessId).select('ownerId').lean()
+    : null;
+  if (business?.ownerId) {
+    await Notification.create({
+      userId: business.ownerId,
+      type: 'booking',
+      titleAr: req.body.accepted ? 'وافق العميل على عرض المتجر' : 'رفض العميل عرض المتجر',
+      titleEn: req.body.accepted ? 'Customer accepted the shop quote' : 'Customer declined the shop quote',
+      messageAr: req.body.accepted ? 'يمكنك متابعة تجهيز الطلب وتوصيله.' : 'ألغى العميل الطلب بعد مراجعة السعر.',
+      messageEn: req.body.accepted ? 'You can prepare and deliver the order.' : 'The customer cancelled the request after reviewing the quote.',
+      data: { serviceRequestId: request._id, status: request.status, type: 'shopping_request_update' },
+    });
+  }
+
+  return res.json({
+    success: true,
+    message: req.body.accepted ? 'تمت الموافقة على السعر وإرسال التأكيد إلى المتجر' : 'تم رفض العرض وإلغاء الطلب',
     data: {
       id: request._id.toString(),
       requestType: request.requestType,
@@ -305,6 +520,7 @@ export const searchHotels = async (req: Request, res: Response) => {
 const supportedCurrencies = new Set(['USD', 'EUR', 'SYP', 'SAR', 'AED', 'TRY']);
 const exchangeRateCache = new Map<string, { rates: Record<string, number>; updatedAt: string; cachedAt: number }>();
 const exchangeRateCacheTtlMs = 6 * 60 * 60 * 1000;
+const fixedUsdToSypRate = 140;
 
 export const convertCurrency = async (req: Request, res: Response) => {
   const amount = Number(req.body?.amount ?? req.query.amount);
@@ -315,17 +531,21 @@ export const convertCurrency = async (req: Request, res: Response) => {
   }
 
   try {
-    let cached = exchangeRateCache.get(from);
+    let cached = exchangeRateCache.get('USD');
     if (!cached || Date.now() - cached.cachedAt >= exchangeRateCacheTtlMs) {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 10000);
       try {
-        const response = await fetch(`https://open.er-api.com/v6/latest/${from}`, { signal: controller.signal });
+        const response = await fetch('https://open.er-api.com/v6/latest/USD', { signal: controller.signal });
         if (!response.ok) throw new Error(`Exchange-rate provider returned HTTP ${response.status}`);
         const payload = await response.json() as { result?: string; time_last_update_utc?: string; rates?: Record<string, number> };
         if (payload.result !== 'success' || !payload.rates) throw new Error('Exchange-rate provider returned invalid data');
-        cached = { rates: payload.rates, updatedAt: payload.time_last_update_utc || '', cachedAt: Date.now() };
-        exchangeRateCache.set(from, cached);
+        cached = {
+          rates: { ...payload.rates, USD: 1, SYP: fixedUsdToSypRate },
+          updatedAt: payload.time_last_update_utc || '',
+          cachedAt: Date.now(),
+        };
+        exchangeRateCache.set('USD', cached);
       } finally {
         clearTimeout(timeout);
       }
@@ -346,7 +566,9 @@ export const convertCurrency = async (req: Request, res: Response) => {
         result: Number((amount * rate).toFixed(2)),
         rate,
         supportedCurrencies: Array.from(supportedCurrencies),
-        source: 'open.er-api.com',
+        source: from === 'SYP' || to === 'SYP'
+          ? 'مرجع ثابت: 1 USD = 140 SYP + open.er-api.com للعملات الأخرى'
+          : 'open.er-api.com',
         updatedAt: cached.updatedAt,
       },
     });

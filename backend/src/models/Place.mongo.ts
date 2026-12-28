@@ -31,6 +31,7 @@ export interface IPlace extends Document {
   dataVerifiedAt?: Date;
   dataVerificationStatus?: 'verified' | 'unverified';
   isAdminManaged: boolean;
+  isDemoData?: boolean;
 }
 
 const PlaceSchema = new Schema<IPlace>({
@@ -62,6 +63,7 @@ const PlaceSchema = new Schema<IPlace>({
   dataVerifiedAt: Date,
   dataVerificationStatus: { type: String, enum: ['verified', 'unverified'], default: 'unverified', index: true },
   isAdminManaged: { type: Boolean, default: false, index: true },
+  isDemoData: { type: Boolean, default: false, index: true },
 }, { timestamps: true });
 
 export default mongoose.model<IPlace>('Place', PlaceSchema);

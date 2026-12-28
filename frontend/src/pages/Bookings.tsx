@@ -106,6 +106,16 @@ export default function Bookings() {
     }
   };
 
+  const handleShoppingQuoteResponse = async (requestId: string, accepted: boolean) => {
+    try {
+      const updated = await travelAssistantService.respondToShoppingQuote(requestId, accepted);
+      setServiceRequests((current) => current.map((request) => request.id === requestId ? updated : request));
+      setInfo(accepted ? 'وافقت على السعر، وأُرسل التأكيد إلى المتجر.' : 'تم رفض عرض السعر وإلغاء الطلب.');
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'تعذرت معالجة عرض السعر.');
+    }
+  };
+
   const filteredBookings = filter === 'all' 
     ? bookings 
     : bookings.filter(b => b.status === filter);
@@ -117,13 +127,14 @@ export default function Bookings() {
   };
   const requestStatusLabel: Record<string, string> = {
     pending: 'قيد الانتظار',
+    quoted: 'بانتظار موافقتك على السعر',
     confirmed: 'مؤكد',
     completed: 'مكتمل',
     cancelled: 'ملغى',
   };
   const requestMatchesFilter = (request: ServiceRequest) => {
     if (filter === 'all') return true;
-    if (filter === 'pending') return request.status === 'pending';
+    if (filter === 'pending') return request.status === 'pending' || request.status === 'quoted';
     if (filter === 'confirmed') return request.status === 'confirmed';
     return request.status === 'completed';
   };
@@ -225,22 +236,71 @@ export default function Bookings() {
                     {requestStatusLabel[request.status] || request.status}
                   </span>
                 </div>
-                <div className="mt-5 flex flex-wrap gap-2">
-                  {Object.entries(request.details).map(([key, value]) => (
-                    key === 'customizations' && typeof value === 'object' && value
-                      ? Object.entries(value as Record<string, unknown>).map(([customKey, customValue]) => (
-                          <span key={`${key}-${customKey}`} className="rounded-lg border border-accent/20 bg-accent/5 px-3 py-2 text-sm text-accent">
-                            {customKey === 'finish' ? 'التشطيب' : customKey === 'size' ? 'المقاس' : customKey === 'engraving' ? 'النقش' : customKey === 'productName' ? 'المنتج' : customKey}: {String(customValue)}
-                          </span>
-                        ))
-                      : <span key={key} className="rounded-lg border border-glassBorder bg-white/5 px-3 py-2 text-sm text-gray-300">
-                          {key}: {String(value)}
-                        </span>
-                  ))}
-                </div>
+                {request.requestType === 'shopping' ? (
+                  <div className="mt-5 space-y-3">
+                    {typeof request.details.shopName === 'string' && (
+                      <p className="font-bold text-accent">{request.details.shopName}</p>
+                    )}
+                    {Array.isArray(request.details.items) && request.details.items.map((rawItem, index) => {
+                      if (!rawItem || typeof rawItem !== 'object' || Array.isArray(rawItem)) return null;
+                      const item = rawItem as Record<string, unknown>;
+                      const customizations = item.customizations && typeof item.customizations === 'object' && !Array.isArray(item.customizations)
+                        ? item.customizations as Record<string, unknown>
+                        : {};
+                      return (
+                        <div key={`${String(item.productId)}-${index}`} className="rounded-xl border border-glassBorder bg-white/5 p-4">
+                          <p className="font-bold text-white">{String(item.productName || 'منتج')} × {String(item.quantity || 1)}</p>
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            {Object.entries(customizations).map(([key, value]) => (
+                              <span key={key} className="rounded-lg border border-accent/20 bg-accent/5 px-3 py-2 text-xs text-accent">
+                                {key === 'finish' ? 'التشطيب' : key === 'size' ? 'المقاس' : 'النقش'}: {String(value)}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {typeof request.details.deliveryLocation === 'string' && (
+                      <p className="text-sm text-gray-300">نقطة التوصيل: {request.details.deliveryLocation}</p>
+                    )}
+                    {typeof request.details.deliveryInstructions === 'string' && request.details.deliveryInstructions && (
+                      <p className="text-sm text-gray-400">تعليمات التوصيل: {request.details.deliveryInstructions}</p>
+                    )}
+                    {typeof request.details.quotedTotal === 'number' && (
+                      <p className="text-lg font-bold text-accent">السعر الإجمالي: {request.details.quotedTotal.toLocaleString('ar-SY')} ل.س</p>
+                    )}
+                    {typeof request.details.providerMessage === 'string' && request.details.providerMessage && (
+                      <p className="rounded-xl border border-accent/20 bg-accent/5 p-3 text-sm text-gray-300">رسالة المتجر: {request.details.providerMessage}</p>
+                    )}
+                  </div>
+                ) : (
+                  <div className="mt-5 flex flex-wrap gap-2">
+                    {Object.entries(request.details).map(([key, value]) => (
+                      <span key={key} className="rounded-lg border border-glassBorder bg-white/5 px-3 py-2 text-sm text-gray-300">
+                        {detailLabel[key] || key}: {String(value)}
+                      </span>
+                    ))}
+                  </div>
+                )}
                 <p className="mt-5 text-sm text-gray-500">
                   تاريخ الطلب: {new Date(request.createdAt).toLocaleDateString('ar-SA')}
                 </p>
+                {request.status === 'quoted' && request.requestType === 'shopping' && (
+                  <div className="mt-5 flex flex-wrap gap-3">
+                    <button
+                      onClick={() => handleShoppingQuoteResponse(request.id, true)}
+                      className="rounded-lg bg-green-500/15 px-5 py-2.5 font-bold text-green-300"
+                    >
+                      أوافق على السعر
+                    </button>
+                    <button
+                      onClick={() => handleShoppingQuoteResponse(request.id, false)}
+                      className="rounded-lg border border-red-500/30 bg-red-500/10 px-5 py-2.5 font-bold text-red-300"
+                    >
+                      أرفض العرض
+                    </button>
+                  </div>
+                )}
                 {request.status === 'pending' && (
                   <button
                     onClick={() => handleCancelServiceRequest(request.id)}
@@ -339,8 +399,8 @@ export default function Bookings() {
                     <h4 className="mb-3 font-bold text-accent">الدفع اليدوي عبر المحافظ المحلية</h4>
                     {(booking.paymentApp || booking.paymentAccount) && (
                       <div className="mb-4 rounded-xl border border-white/10 bg-black/20 p-4 text-sm">
-                        {booking.paymentApp && <p className="font-bold text-white">تطبيق الدفع التجريبي: {booking.paymentApp}</p>}
-                        {booking.paymentAccount && <p className="mt-2 text-accent">الحساب التجريبي: {booking.paymentAccount}</p>}
+                        {booking.paymentApp && <p className="font-bold text-white">وسيلة الدفع: {booking.paymentApp}</p>}
+                        {booking.paymentAccount && <p className="mt-2 text-accent">حساب الدفع: {booking.paymentAccount}</p>}
                         {booking.paymentNote && <p className="mt-2 text-xs text-gray-400">{booking.paymentNote}</p>}
                       </div>
                     )}

@@ -12,6 +12,7 @@ export interface IUser extends Document {
   role?: 'user' | 'admin' | 'business_owner';
   isVerified: boolean;
   isActive: boolean;
+  isDemoAccount?: boolean;
   resetPasswordToken?: string;
   resetPasswordExpire?: Date;
   lastLogin?: Date;
@@ -31,6 +32,7 @@ const UserSchema = new Schema<IUser>({
   avatarUrl: String,
   isVerified: { type: Boolean, default: true },
   isActive: { type: Boolean, default: true },
+  isDemoAccount: { type: Boolean, default: false, index: true },
   resetPasswordToken: String,
   resetPasswordExpire: Date,
   lastLogin: Date,

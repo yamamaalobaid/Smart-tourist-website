@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import AddReview from '../components/AddReview';
 import { placeService, Place } from '../services/places';
 import { useAuthStore } from '../store/authStore';
 import Loading from '../components/Loading';
 import { useI18n } from '../services/i18n';
-import { BadgeCheck } from 'lucide-react';
 import { trackEvent } from '../services/analytics';
 import { isBookableCategory } from '../utils/bookingEligibility';
 
@@ -91,6 +90,12 @@ export default function PlaceDetail() {
     place.bookingEnabled !== false &&
     place.isProviderBusiness === true &&
     isBookableCategory(place.category);
+  const canOrderFromShop = place.category === 'shop'
+    && place.isProviderBusiness === true
+    && Array.isArray(place.serviceDetails?.catalog)
+    && place.serviceDetails.catalog.length > 0
+    && Array.isArray(place.serviceDetails?.deliveryLocations)
+    && place.serviceDetails.deliveryLocations.length > 0;
 
   const handleImageUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -134,7 +139,7 @@ export default function PlaceDetail() {
       <Navbar />
 
       {/* ─── Cinematic Hero ─────────────────────────────── */}
-      <div className="relative h-[70vh] min-h-[500px] overflow-hidden">
+      <div className="place-detail-hero relative h-[70vh] min-h-[500px] overflow-hidden">
         {images[0] ? (
           <img src={images[0]} alt={language === 'ar' ? place.nameAr : place.nameEn} className="w-full h-full object-cover scale-110 animate-slow-zoom" />
         ) : (
@@ -150,11 +155,6 @@ export default function PlaceDetail() {
                 <span className="px-4 py-1.5 bg-accent/20 border border-accent/40 text-accent text-xs font-bold uppercase tracking-widest rounded-full">
                   {place.category}
                 </span>
-                {place.totalReviews > 10 && (
-                  <span className="px-3 py-1.5 bg-green-500/20 border border-green-500/30 text-green-400 text-xs font-bold rounded-full">
-                    ✓ موثّق
-                  </span>
-                )}
               </div>
               <h1 className="text-5xl md:text-7xl font-black mb-2 drop-shadow-2xl">{language === 'ar' ? place.nameAr : place.nameEn}</h1>
               <p className="text-gray-400 text-xl font-light tracking-wide font-outfit">{language === 'ar' ? place.nameEn : place.nameAr}</p>
@@ -175,7 +175,14 @@ export default function PlaceDetail() {
                   {isFavorite ? '❤️' : '🤍'}
                 </button>
               )}
-              {canBook ? (
+              {canOrderFromShop ? (
+                <Link
+                  to={`/shopping?shop=${encodeURIComponent(place._id)}`}
+                  className="px-8 py-4 bg-accent text-secondary font-black rounded-2xl hover:shadow-[0_0_30px_rgba(212,175,55,0.4)] transition-all"
+                >
+                  تصفح المنتجات واطلب
+                </Link>
+              ) : canBook ? (
                 <button
                   onClick={() => window.location.replace(`/book/${place._id}`)}
                   className="px-8 py-4 bg-accent text-secondary font-black rounded-2xl hover:shadow-[0_0_30px_rgba(212,175,55,0.4)] transition-all"
@@ -197,7 +204,7 @@ export default function PlaceDetail() {
       <div className="max-w-7xl mx-auto px-4 md:px-8 pb-32">
         {/* ─── Rating & Nav Bar ──────────────────────────── */}
         <div className="glass-panel p-6 border border-white/5 -mt-8 relative z-10 flex flex-wrap items-center justify-between gap-6 mb-12">
-          <div className="flex items-center gap-6">
+          {place.totalReviews > 0 && <div className="flex items-center gap-6">
             <div className="text-center">
               {place.totalReviews > 0 && (
                 <>
@@ -218,7 +225,7 @@ export default function PlaceDetail() {
                 <p className="text-sm text-gray-400">بناءً على <span className="text-white font-bold">{place.totalReviews}</span> تقييم</p>
               )}
             </div>
-          </div>
+          </div>}
           <div className="flex gap-3">
             {([['driving', '🚗', 'سيارة'], ['walking', '🚶', 'مشي'], ['transit', '🚌', 'باص']] as const).map(
               ([mode, icon, label]) => (
@@ -361,7 +368,6 @@ export default function PlaceDetail() {
                           </div>
                           <div>
                             <p className="font-bold text-sm">{rev.user?.firstName || 'مستخدم'} {rev.user?.lastName || ''}</p>
-                            {rev.isVerifiedVisit && <span className="mt-1 inline-flex items-center gap-1 text-[11px] text-green-300"><BadgeCheck size={12} /> زيارة موثقة</span>}
                             <p className="text-xs text-gray-500">{new Date(rev.createdAt || Date.now()).toLocaleDateString('ar-SY')}</p>
                           </div>
                         </div>
@@ -418,13 +424,6 @@ export default function PlaceDetail() {
                   <span className="text-xs text-accent font-bold font-outfit">زيارة ←</span>
                 </a>
               )}
-              {place.dataSourceUrl && (
-                <a href={place.dataSourceUrl} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between p-4 bg-green-500/5 rounded-xl border border-green-500/20 hover:border-green-500/40 transition-all">
-                  <div className="flex items-center gap-3"><span className="text-xl">✓</span><span className="text-gray-400 text-sm">مصدر موثق</span></div>
-                  <span className="text-xs text-green-300 font-bold font-outfit">{place.dataSource || 'عرض المصدر'} ←</span>
-                </a>
-              )}
-
               <button
                 onClick={() => {
                   if (navigator.share) navigator.share({ title: place.nameAr, url: location.href });

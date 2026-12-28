@@ -1,17 +1,24 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Activity, Plus, Shield, Heart, MapPin, Clock, Calendar, AlertCircle } from 'lucide-react';
+import { Activity, Plus, Shield, Heart, MapPin, Clock, Calendar, AlertCircle, Edit3, Trash2, X } from 'lucide-react';
 import { travelAssistantService, HealthFacility, Vaccination, MedicationSchedule } from '../services/travelAssistant';
 import { useAuthStore } from '../store/authStore';
 import Navbar from './Navbar';
+import { useNavigate } from 'react-router-dom';
 
 export default function Health() {
+  const navigate = useNavigate();
   const { user } = useAuthStore();
   const [facilities, setFacilities] = useState<HealthFacility[]>([]);
   const [vaccinations, setVaccinations] = useState<Vaccination[]>([]);
   const [medications, setMedications] = useState<MedicationSchedule[]>([]);
   const [loading, setLoading] = useState(false);
   const [showMedForm, setShowMedForm] = useState(false);
+  const [editingMedId, setEditingMedId] = useState<string | null>(null);
+  const [medActionError, setMedActionError] = useState('');
+  const [medActionSuccess, setMedActionSuccess] = useState('');
+  const [medSaving, setMedSaving] = useState(false);
+  const [medDeletingId, setMedDeletingId] = useState<string | null>(null);
   const [medData, setMedData] = useState({
     medicationName: '',
     dosage: '',
@@ -55,20 +62,90 @@ export default function Health() {
     e.preventDefault();
     if (!user) return;
 
-    try {
-      await travelAssistantService.addMedicationSchedule({
-        userId: user.id,
-        medicationName: medData.medicationName,
-        dosage: medData.dosage,
-        schedule: medData.schedule,
-        timezone: medData.timezone
-      });
-      setShowMedForm(false);
-      setMedData({ medicationName: '', dosage: '', schedule: { time: '', repeat: 'daily' }, timezone: medData.timezone });
-      loadMedications();
-    } catch (error) {
-      console.error('Failed to add medication:', error);
+    const medicationName = medData.medicationName.trim();
+    const dosage = medData.dosage.trim();
+    const time = medData.schedule.time.trim();
+    if (!medicationName || !dosage || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
+      setMedActionError('أدخل اسم الدواء والجرعة ووقتاً صالحاً.');
+      return;
     }
+
+    try {
+      setMedSaving(true);
+      setMedActionError('');
+      setMedActionSuccess('');
+      const wasEditing = Boolean(editingMedId);
+      if (editingMedId) {
+        await travelAssistantService.updateMedicationSchedule(editingMedId, {
+          medicationName,
+          dosage,
+          schedule: medData.schedule,
+          timezone: medData.timezone,
+        });
+      } else {
+        await travelAssistantService.addMedicationSchedule({
+          userId: user.id,
+          medicationName,
+          dosage,
+          schedule: medData.schedule,
+          timezone: medData.timezone,
+        });
+      }
+      setShowMedForm(false);
+      setEditingMedId(null);
+      setMedData({ medicationName: '', dosage: '', schedule: { time: '', repeat: 'daily' }, timezone: medData.timezone });
+      setMedActionSuccess(wasEditing ? 'تم تعديل جدول الدواء بنجاح.' : 'تمت إضافة الدواء بنجاح.');
+      await loadMedications();
+    } catch (error) {
+      console.error('Failed to save medication:', error);
+      setMedActionError(editingMedId ? 'تعذر تعديل الدواء. حاول مرة أخرى.' : 'تعذر إضافة الدواء. حاول مرة أخرى.');
+    } finally {
+      setMedSaving(false);
+    }
+  };
+
+  const handleEditMedication = (med: MedicationSchedule) => {
+    const medId = med.id || med._id;
+    if (!medId) return;
+    setEditingMedId(medId);
+    setMedActionError('');
+    setMedActionSuccess('');
+    setMedData({
+      medicationName: med.medicationName,
+      dosage: med.dosage,
+      schedule: {
+        time: typeof med.schedule?.time === 'string' ? med.schedule.time : '',
+        repeat: typeof med.schedule?.repeat === 'string' ? med.schedule.repeat : 'daily',
+      },
+      timezone: med.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone,
+    });
+    setShowMedForm(true);
+  };
+
+  const handleDeleteMedication = async (med: MedicationSchedule) => {
+    const medId = med.id || med._id;
+    if (!medId || !window.confirm(`هل تريد حذف دواء ${med.medicationName}؟`)) return;
+    try {
+      setMedDeletingId(medId);
+      setMedActionError('');
+      setMedActionSuccess('');
+      await travelAssistantService.deleteMedicationSchedule(medId);
+      setMedActionSuccess('تم حذف جدول الدواء بنجاح.');
+      await loadMedications();
+    } catch (error) {
+      console.error('Failed to delete medication:', error);
+      setMedActionError('تعذر حذف الدواء. حاول مرة أخرى.');
+    } finally {
+      setMedDeletingId(null);
+    }
+  };
+
+  const closeMedForm = () => {
+    setShowMedForm(false);
+    setEditingMedId(null);
+    setMedActionError('');
+    setMedActionSuccess('');
+    setMedData({ medicationName: '', dosage: '', schedule: { time: '', repeat: 'daily' }, timezone: medData.timezone });
   };
 
   useEffect(() => {
@@ -159,7 +236,6 @@ export default function Health() {
                           <span className="mx-1">•</span>
                           <span>{facility.type}</span>
                         </div>
-                        {facility.sourceUrl && <a className="mt-3 block text-xs text-accent underline" href={facility.sourceUrl} target="_blank" rel="noreferrer">مصدر البيانات</a>}
                       </motion.div>
                     ))}
                   </div>
@@ -203,12 +279,38 @@ export default function Health() {
                   <h2 className="text-2xl font-bold font-cairo text-sm">مواعيد الأدوية</h2>
                 </div>
                 <button 
-                  onClick={() => setShowMedForm(!showMedForm)}
+                  type="button"
+                  onClick={() => {
+                    if (!user) {
+                      navigate('/login');
+                      return;
+                    }
+                    if (showMedForm) closeMedForm();
+                    else {
+                      setEditingMedId(null);
+                      setMedActionError('');
+                      setMedData({ medicationName: '', dosage: '', schedule: { time: '', repeat: 'daily' }, timezone: medData.timezone });
+                      setShowMedForm(true);
+                    }
+                  }}
                   className="p-2 bg-accent text-secondary rounded-lg hover:scale-110 transition-transform"
+                  aria-label={showMedForm ? 'إغلاق نموذج الدواء' : user ? 'إضافة دواء' : 'تسجيل الدخول لإدارة الأدوية'}
                 >
-                  <Plus size={20} />
+                  {showMedForm ? <X size={20} /> : <Plus size={20} />}
                 </button>
               </div>
+
+              {!user && (
+                <div className="mb-6 p-4 bg-white/5 border border-glassBorder rounded-xl text-sm text-gray-300">
+                  سجّل الدخول لحفظ مواعيد الأدوية ومتابعتها عبر أجهزتك.
+                  <button type="button" onClick={() => navigate('/login')} className="mr-2 font-bold text-accent hover:underline">
+                    تسجيل الدخول
+                  </button>
+                </div>
+              )}
+
+              {medActionError && !showMedForm && <p className="mb-4 text-sm text-red-400 text-center">{medActionError}</p>}
+              {medActionSuccess && <p className="mb-4 text-sm text-green-400 text-center">{medActionSuccess}</p>}
 
               <AnimatePresence>
                 {showMedForm && (
@@ -219,10 +321,17 @@ export default function Health() {
                     onSubmit={handleAddMedication}
                     className="mb-8 space-y-4 overflow-hidden border-b border-glassBorder pb-8"
                   >
+                    <div className="flex items-center justify-between">
+                      <h3 className="font-bold">{editingMedId ? 'تعديل الدواء' : 'إضافة دواء'}</h3>
+                      <button type="button" onClick={closeMedForm} className="p-1 text-gray-400 hover:text-white" aria-label="إغلاق">
+                        <X size={18} />
+                      </button>
+                    </div>
                     <input 
                       type="text" 
                       placeholder="اسم الدواء"
                       required
+                      maxLength={100}
                       value={medData.medicationName}
                       onChange={(e) => setMedData({...medData, medicationName: e.target.value})}
                       className="w-full bg-white/5 border border-glassBorder rounded-xl px-4 py-3 focus:outline-none focus:border-accent"
@@ -231,6 +340,7 @@ export default function Health() {
                       type="text" 
                       placeholder="الجرعة (مثال: 500 ملغ)"
                       required
+                      maxLength={100}
                       value={medData.dosage}
                       onChange={(e) => setMedData({...medData, dosage: e.target.value})}
                       className="w-full bg-white/5 border border-glassBorder rounded-xl px-4 py-3 focus:outline-none focus:border-accent"
@@ -250,9 +360,11 @@ export default function Health() {
                         className="flex-1 bg-white/5 border border-glassBorder rounded-xl px-4 py-3 text-gray-500 text-xs"
                       />
                     </div>
-                    <button type="submit" className="w-full py-3 bg-gradient-gold text-secondary font-bold rounded-xl active:scale-95 transition-transform">
-                      تأكيد الإضافة
+                    <button type="submit" disabled={medSaving} className="w-full py-3 bg-gradient-gold text-secondary font-bold rounded-xl active:scale-95 transition-transform disabled:opacity-60 disabled:cursor-not-allowed">
+                      {medSaving ? 'جارٍ الحفظ...' : editingMedId ? 'حفظ التعديلات' : 'تأكيد الإضافة'}
                     </button>
+                    {medActionError && <p className="text-sm text-red-400 text-center">{medActionError}</p>}
+                    {medActionSuccess && <p className="text-sm text-green-400 text-center">{medActionSuccess}</p>}
                   </motion.form>
                 )}
               </AnimatePresence>
@@ -267,7 +379,7 @@ export default function Health() {
                   </div>
                 ) : (
                   medications.map((med) => (
-                    <div key={med.id} className="p-4 bg-white/5 border border-glassBorder rounded-xl flex items-center justify-between group">
+                    <div key={med.id || med._id} className="p-4 bg-white/5 border border-glassBorder rounded-xl flex items-center justify-between group">
                       <div className="flex items-center gap-4">
                         <div className="p-3 bg-accent/10 rounded-lg group-hover:bg-accent/20 transition-colors">
                           <Activity size={18} className="text-accent" />
@@ -276,6 +388,25 @@ export default function Health() {
                           <h4 className="font-bold">{med.medicationName}</h4>
                           <span className="text-xs text-gray-500">{med.dosage}</span>
                         </div>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleEditMedication(med)}
+                          className="p-2 text-blue-400 hover:bg-blue-500/10 rounded-lg transition-colors"
+                          aria-label={`تعديل ${med.medicationName}`}
+                        >
+                          <Edit3 size={17} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteMedication(med)}
+                          disabled={medDeletingId === (med.id || med._id)}
+                          className="p-2 text-red-400 hover:bg-red-500/10 rounded-lg transition-colors disabled:opacity-50"
+                          aria-label={medDeletingId === (med.id || med._id) ? `جارٍ حذف ${med.medicationName}` : `حذف ${med.medicationName}`}
+                        >
+                          <Trash2 size={17} />
+                        </button>
                       </div>
                     </div>
                   ))

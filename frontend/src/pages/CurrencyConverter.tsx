@@ -30,7 +30,7 @@ export default function CurrencyConverter() {
       <main className="mx-auto max-w-2xl">
         <div className="glass-panel rounded-3xl border border-white/10 p-8">
           <h1 className="text-3xl font-black">تحويل العملات</h1>
-          <p className="mt-3 text-sm text-gray-400">تُحسب النتيجة من أسعار صرف مباشرة، وليست عرضاً تجارياً أو سعراً رسميًا للمعاملات البنكية.</p>
+          <p className="mt-3 text-sm text-gray-400">الدولار مرجعيًا مقابل الليرة السورية عند 140 ليرة، والأسعار الأخرى تُجلب من مزود صرف مباشر موثوق وليست عرضًا تجاريًا أو سعرًا رسميًا للبنوك.</p>
           <form onSubmit={convert} className="mt-8 space-y-5">
             <label className="block text-sm text-gray-300">
               المبلغ
@@ -57,7 +57,6 @@ export default function CurrencyConverter() {
             <div className="mt-6 rounded-2xl border border-accent/20 bg-accent/5 p-6">
               <p className="text-sm text-gray-400">النتيجة</p>
               <p className="mt-2 text-3xl font-black text-accent">{Number(result.result).toLocaleString('ar-SY')} {to}</p>
-              <p className="mt-3 text-xs text-gray-500">المصدر: {result.source} — آخر تحديث: {result.updatedAt || 'غير متوفر'}</p>
             </div>
           )}
         </div>

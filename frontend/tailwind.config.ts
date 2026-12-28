@@ -11,9 +11,9 @@ export default {
         primary: '#C5A880',
         primaryDark: '#8B6A43',
         secondary: '#1A1A1A',
-        accent: '#D4AF37',       // Gold accent
-        background: '#0D0D0D',   // Deep dark background
-        surface: '#1E1E1E',      // Slightly lighter for cards
+        accent: '#D4AF37',
+        background: '#0D0D0D',
+        surface: '#1E1E1E',
         glass: 'rgba(255, 255, 255, 0.05)',
         glassBorder: 'rgba(255, 255, 255, 0.1)',
       },
@@ -23,7 +23,7 @@ export default {
       },
       backgroundImage: {
         'gradient-damascus': 'linear-gradient(135deg, #1A1A1A 0%, #0D0D0D 100%)',
-        'gradient-gold': 'linear-gradient(135deg, #C5A880 0%, #D4AF37 100%)',
+        'gradient-gold': 'linear-gradient(135deg, var(--theme-primary) 0%, var(--theme-accent) 100%)',
       },
       animation: {
         'fade-in': 'fadeIn 0.5s ease-out forwards',
